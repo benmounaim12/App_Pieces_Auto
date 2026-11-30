@@ -42,3 +42,28 @@ stockRouter.get('/stock/valeur', need('prix_achat', 'voir'), wrap(async (_req, r
   res.json((await q(`SELECT count(*) FILTER (WHERE s.quantite > 0)::int AS articles_en_stock, COALESCE(sum(s.quantite * a.cmup) FILTER (WHERE s.quantite > 0), 0)::numeric(14,2) AS valeur,
     count(*) FILTER (WHERE a.actif AND s.quantite <= a.stock_min)::int AS alertes FROM articles a JOIN v_stock s ON s.article_id = a.id`)).rows[0]);
 }));
+
+// Inventaire : quantités comptées → mouvements d'écart (une seule transaction, motif commun)
+stockRouter.post('/stock/inventaire', need('stock', 'modifier'), wrap(async (req, res) => {
+  const lignes = Array.isArray(req.body?.lignes) ? req.body.lignes : [];
+  const motif = str(req.body?.motif, 300) || 'Inventaire';
+  if (!lignes.length) throw bad('Aucune quantité comptée.');
+  const r = await tx(async (c) => {
+    const ecarts = [];
+    for (const l of lignes) {
+      const compte = Number(l.quantite_comptee);
+      if (!isUuid(l.article_id) || !(compte >= 0)) throw bad('Quantité comptée invalide.');
+      const a = (await c.query('SELECT reference, cmup FROM articles WHERE id = $1 FOR UPDATE', [l.article_id])).rows[0];
+      if (!a) throw bad('Article introuvable.');
+      const stock = Number((await c.query('SELECT COALESCE(sum(quantite), 0) AS s FROM mouvements_stock WHERE article_id = $1', [l.article_id])).rows[0].s);
+      const ecart = Math.round((compte - stock) * 100) / 100;
+      if (!ecart) continue;
+      await c.query(`INSERT INTO mouvements_stock (article_id, type, quantite, cout_unitaire, motif, utilisateur_id) VALUES ($1,'inventaire',$2,$3,$4,$5)`,
+        [l.article_id, ecart, a.cmup, motif, req.ctx.id]);
+      ecarts.push({ reference: a.reference, stock_theorique: stock, compte, ecart, valeur: Math.round(ecart * a.cmup * 100) / 100 });
+    }
+    return ecarts;
+  });
+  await journaliser(req.ctx, { action: 'stock', entite: 'inventaire', libelle: `${motif} : ${lignes.length} article(s) comptés, ${r.length} écart(s)`, details: { ecarts: r } });
+  res.status(201).json({ comptes: lignes.length, ecarts: can(req.ctx, 'prix_achat', 'voir') ? r : r.map(({ valeur, ...x }) => x) });
+}));

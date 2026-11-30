@@ -121,3 +121,178 @@ test('rôles : le gérant est verrouillé, on ne donne pas plus de droits qu\'on
   const journal = (await g.get('/api/journal')).body;
   assert.ok(journal.some((j) => j.entite === 'article'));
 });
+
+// ============================================================ Lots 2 à 4
+const art = async (c, ref) => (await c.get('/api/articles?q=' + encodeURIComponent(ref))).body.find((a) => a.reference === ref);
+const cli = async (c, nom) => (await c.get('/api/clients?q=' + encodeURIComponent(nom))).body[0];
+const an = new Date().getFullYear();
+
+test('chaîne devis → commande → BL → facture : numéros, stock, coûts, PDF', async () => {
+  const g = await login('gerant@exemple.ma'), com = await login('commercial@exemple.ma'), mag = await login('magasin@exemple.ma');
+  const btp = await cli(g, 'BTP'), fh2 = await art(g, 'FH-0002'), fg = await art(g, 'FG-0001');
+  const dv = await com.post('/api/ventes', { type: 'devis', client_id: btp.id, lignes: [{ article_id: fh2.id, quantite: 4 }, { article_id: fg.id, quantite: 4 }] });
+  assert.equal(dv.status, 201);
+  assert.equal(dv.body.lignes[0].remise_pct, 8);                        // remise client par défaut
+  assert.equal(dv.body.total_ht, 1306.4);                               // (4×160 + 4×195) × 0,92
+  assert.equal((await mag.post('/api/ventes', { type: 'devis', client_id: btp.id, lignes: [{ article_id: fh2.id, quantite: 1 }] })).status, 403);
+  const dvv = await com.post(`/api/ventes/${dv.body.id}/valider`);
+  assert.equal(dvv.body.numero, `DV-${an}-00001`); assert.ok(dvv.body.echeance);
+  const bc = await com.post('/api/ventes/transformer', { vers: 'commande', sources: [dv.body.id] });
+  assert.equal(bc.status, 201); await com.post(`/api/ventes/${bc.body.id}/valider`);
+  assert.equal((await com.post('/api/ventes/transformer', { vers: 'commande', sources: [dv.body.id] })).status, 400);   // déjà transformé
+  const bl = await com.post('/api/ventes/transformer', { vers: 'bl', sources: [bc.body.id] });
+  const blv = await com.post(`/api/ventes/${bl.body.id}/valider`);
+  assert.equal(blv.status, 200); assert.equal(blv.body.numero, `BL-${an}-00001`);
+  assert.equal((await art(g, 'FH-0002')).stock, 21);
+  const fa = await com.post('/api/ventes/transformer', { vers: 'facture', sources: [bl.body.id] });
+  const fav = await com.post(`/api/ventes/${fa.body.id}/valider`);
+  assert.equal(fav.status, 200, JSON.stringify(fav.body));
+  assert.equal(fav.body.numero, `FA-${an}-00001`);
+  assert.equal(fav.body.reste, fav.body.total_ttc);
+  assert.equal((await art(g, 'FH-0002')).stock, 21);                     // pas de seconde sortie
+  assert.equal(fav.body.sources[0].numero, `BL-${an}-00001`);
+  assert.equal((await g.get('/api/ventes/' + fa.body.id)).body.lignes[0].cout_unitaire, 95);
+  assert.equal((await com.get('/api/ventes/' + fa.body.id)).body.lignes[0].cout_unitaire, undefined);
+  assert.equal((await com.put('/api/ventes/' + fa.body.id, { client_id: btp.id, lignes: [] })).status, 400);   // facture validée figée
+  const pdf = await fetch(base + `/api/ventes/${fa.body.id}/pdf`, { headers: { cookie: com.cookie } });
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.equal((await pdf.text()).slice(0, 5), '%PDF-');
+});
+
+test('facture directe : BL automatique ; stock insuffisant, prix sous l\'achat et plafond exigent une dérogation', async () => {
+  const g = await login('gerant@exemple.ma'), com = await login('commercial@exemple.ma');
+  const atlas = await cli(g, 'Atlas'), ferme = await cli(g, 'Oulad'), pf1 = await art(g, 'PF-0001'), el = await art(g, 'EL-0001');
+  const f = await com.post('/api/ventes', { type: 'facture', client_id: atlas.id, lignes: [{ article_id: pf1.id, quantite: 2 }] });
+  const v = await com.post(`/api/ventes/${f.body.id}/valider`);
+  assert.equal(v.status, 200); assert.equal(v.body.sources[0].type, 'bl');
+  assert.equal((await art(g, 'PF-0001')).stock, 10);
+  // stock insuffisant
+  const s = await com.post('/api/ventes', { type: 'bl', client_id: atlas.id, lignes: [{ article_id: el.id, quantite: 5 }] });
+  const sv = await com.post(`/api/ventes/${s.body.id}/valider`);
+  assert.equal(sv.status, 409); assert.match(sv.body.error, /Stock insuffisant/);
+  assert.equal((await art(g, 'EL-0001')).stock, 2);                      // rien n'est sorti
+  // sous le prix d'achat : commercial refusé, gérant avec dérogation accepté et tracé
+  const p = await com.post('/api/ventes', { type: 'bl', client_id: atlas.id, lignes: [{ article_id: el.id, quantite: 1, prix_unitaire_ht: 1000, remise_pct: 0 }] });
+  assert.equal((await com.post(`/api/ventes/${p.body.id}/valider`, { derogation: true })).status, 409);
+  assert.equal((await g.post(`/api/ventes/${p.body.id}/valider`, { derogation: true })).status, 200);
+  assert.ok((await g.get('/api/journal')).body.some((j) => /DÉROGATION/.test(j.libelle)));
+  // plafond de crédit 20 000 Dhs
+  const pl = await com.post('/api/ventes', { type: 'facture', client_id: ferme.id, lignes: [{ designation: 'Révision moteur (main-d\'œuvre)', quantite: 1, prix_unitaire_ht: 20000 }] });
+  const plv = await com.post(`/api/ventes/${pl.body.id}/valider`);
+  assert.equal(plv.status, 409); assert.match(plv.body.error, /Plafond/);
+});
+
+test('avoir : retour en stock, reste de la facture, montant plafonné', async () => {
+  const g = await login('gerant@exemple.ma');
+  const atlas = await cli(g, 'Atlas');
+  const fa = (await g.get(`/api/ventes?type=facture&client=${atlas.id}`)).body[0];
+  const av = await g.post('/api/ventes/transformer', { vers: 'avoir', sources: [fa.id] });
+  assert.equal(av.status, 201); assert.equal(av.body.document_origine_id, fa.id);
+  const ligne = av.body.lignes[0];
+  await g.put('/api/ventes/' + av.body.id, { client_id: atlas.id, motif: 'Retour client, pièce non montée', lignes: [{ ...ligne, quantite: 1 }] });
+  const avv = await g.post(`/api/ventes/${av.body.id}/valider`);
+  assert.equal(avv.status, 200); assert.equal(avv.body.numero, `AV-${an}-00001`);
+  assert.equal((await art(g, 'PF-0001')).stock, 11);
+  const fa2 = (await g.get('/api/ventes/' + fa.id)).body;
+  assert.equal(fa2.reste, Math.round((fa2.total_ttc - avv.body.total_ttc) * 100) / 100);
+  const trop = await g.post('/api/ventes/transformer', { vers: 'avoir', sources: [fa.id] });
+  assert.equal((await g.post(`/api/ventes/${trop.body.id}/valider`)).status, 400);
+});
+
+test('comptoir : caisse fermée, ticket et rendu, facture du ticket, clôture', async () => {
+  const cai = await login('caisse@exemple.ma'), g = await login('gerant@exemple.ma');
+  const fh1 = await art(g, 'FH-0001'), atlas = await cli(g, 'Atlas');
+  const lignes = [{ article_id: fh1.id, quantite: 2 }];
+  assert.equal((await cai.post('/api/comptoir/tickets', { lignes, paiements: [{ mode: 'especes' }], montant_recu: 200 })).status, 400);
+  assert.equal((await cai.post('/api/comptoir/ouvrir', { fond_initial: 500 })).status, 201);
+  assert.equal((await cai.post('/api/comptoir/ouvrir', { fond_initial: 500 })).status, 400);
+  assert.equal((await cai.post('/api/comptoir/tickets', { lignes, paiements: [{ mode: 'especes' }], montant_recu: 100 })).status, 400);   // il manque 68
+  const t = await cai.post('/api/comptoir/tickets', { lignes, paiements: [{ mode: 'especes' }], montant_recu: 200 });
+  assert.equal(t.status, 201); assert.equal(t.body.total_ttc, 168); assert.equal(t.body.rendu, 32);   // FH-0001 à 70 HT depuis l'import
+  assert.equal(t.body.numero, `TK-${an}-00001`);
+  assert.equal((await art(g, 'FH-0001')).stock, 38);
+  const t2 = await cai.post('/api/comptoir/tickets', { lignes: [{ article_id: fh1.id, quantite: 1 }], paiements: [{ mode: 'carte', montant: 84 }] });
+  assert.equal(t2.status, 201);
+  const s = (await cai.get('/api/comptoir/session')).body;
+  assert.deepEqual([s.nb_tickets, s.total, s.par_mode.especes, s.par_mode.carte, s.especes_attendues], [2, 252, 168, 84, 668]);
+  // facture sur demande pour Garage Atlas : payée, solde inchangé, pas de seconde sortie
+  const soldeAvant = (await cli(g, 'Atlas')).solde;
+  const f = await cai.post(`/api/comptoir/tickets/${t.body.id}/facture`, { client_id: atlas.id });
+  assert.equal(f.status, 201);
+  assert.equal((await cai.post(`/api/comptoir/tickets/${t.body.id}/facture`, { client_id: atlas.id })).status, 400);
+  const fd = (await g.get('/api/ventes/' + f.body.id)).body;
+  assert.equal(fd.reste, 0);
+  assert.equal((await cli(g, 'Atlas')).solde, soldeAvant);
+  assert.equal((await g.get('/api/clients')).body[0].solde, 0);          // client comptoir
+  assert.equal((await art(g, 'FH-0001')).stock, 37);
+  assert.equal((await cai.get('/api/comptoir/session')).body.par_mode.especes, 168);
+  const clo = await cai.post('/api/comptoir/cloturer', { especes_comptees: 660 });
+  assert.equal(clo.status, 200); assert.equal(clo.body.ecart, -8);
+  assert.equal((await cai.get('/api/comptoir/session')).body, null);
+});
+
+test('règlements : imputation automatique, chèque en portefeuille, impayé, relevé', async () => {
+  const g = await login('gerant@exemple.ma'), cpt = await login('compta@exemple.ma');
+  const btp = await cli(g, 'BTP');
+  const fa = (await g.get(`/api/ventes?type=facture&client=${btp.id}`)).body[0];
+  assert.equal((await cpt.post('/api/reglements', { sens: 'client', client_id: btp.id, mode: 'cheque', montant: 500 })).status, 400);   // n° obligatoire
+  const r = await cpt.post('/api/reglements', { sens: 'client', client_id: btp.id, mode: 'cheque', montant: 500, reference: 'CHQ 123456', banque: 'Banque Populaire' });
+  assert.equal(r.status, 201); assert.equal(r.body.statut, 'en_portefeuille'); assert.equal(r.body.documents, fa.numero);
+  const reste = (await g.get('/api/ventes/' + fa.id)).body.reste;
+  assert.equal(reste, Math.round((fa.total_ttc - 500) * 100) / 100);
+  assert.equal((await cpt.post(`/api/reglements/${r.body.id}/statut`, { statut: 'impaye' })).status, 200);
+  assert.equal((await g.get('/api/ventes/' + fa.id)).body.reste, fa.total_ttc);
+  const rel = (await cpt.get(`/api/clients/${btp.id}/releve`)).body;
+  assert.equal(rel.solde, fa.total_ttc); assert.equal(rel.factures_ouvertes.length, 1);
+  // acompte : excédent non imputé
+  const ac = await cpt.post('/api/reglements', { sens: 'client', client_id: btp.id, mode: 'virement', montant: fa.total_ttc + 100 });
+  assert.equal(ac.body.impute, fa.total_ttc);
+  assert.equal((await cli(g, 'BTP')).solde, -100);
+});
+
+test('achats : réception avec frais d\'approche, coût moyen, facture et règlement fournisseur', async () => {
+  const g = await login('gerant@exemple.ma'), mag = await login('magasin@exemple.ma');
+  const four = (await g.get('/api/fournisseurs')).body.find((f) => f.nom.includes('Distri'));
+  const fh1 = await art(g, 'FH-0001');                                   // stock 37 au coût moyen 38
+  const cf = await mag.post('/api/achats', { type: 'commande_fournisseur', fournisseur_id: four.id, lignes: [{ article_id: fh1.id, quantite: 20, prix_unitaire_ht: 40 }] });
+  assert.equal(cf.status, 201);
+  await mag.post(`/api/achats/${cf.body.id}/valider`);
+  const br = await mag.post('/api/achats/transformer', { vers: 'reception', sources: [cf.body.id] });
+  await mag.put('/api/achats/' + br.body.id, { fournisseur_id: four.id, frais_approche: 80, lignes: br.body.lignes });
+  const brv = await mag.post(`/api/achats/${br.body.id}/valider`);
+  assert.equal(brv.status, 200); assert.equal(brv.body.lignes[0].cout_revient, 44);          // 40 + 80/20
+  const a = await art(g, 'FH-0001');
+  assert.equal(a.stock, 57);
+  assert.equal(a.cmup, Math.round(((37 * 38 + 20 * 44) / 57) * 10000) / 10000);
+  assert.equal(a.prix_achat, 44);
+  const ff = await g.post('/api/achats/transformer', { vers: 'facture_fournisseur', sources: [br.body.id] });
+  assert.equal((await g.post(`/api/achats/${ff.body.id}/valider`)).status, 400);              // n° fournisseur obligatoire
+  await g.put('/api/achats/' + ff.body.id, { fournisseur_id: four.id, numero_fournisseur: 'DFM-8812', lignes: ff.body.lignes });
+  const ffv = await g.post(`/api/achats/${ff.body.id}/valider`);
+  assert.equal(ffv.status, 200); assert.equal(ffv.body.reste, 960);
+  assert.equal((await art(g, 'FH-0001')).stock, 57);                     // pas de seconde entrée
+  const rg = await g.post('/api/reglements', { sens: 'fournisseur', fournisseur_id: four.id, mode: 'virement', montant: 960 });
+  assert.equal(rg.status, 201);
+  assert.equal((await g.get('/api/achats/' + ff.body.id)).body.reste, 0);
+  assert.equal((await g.get('/api/fournisseurs')).body.find((f) => f.id === four.id).solde, 0);
+});
+
+test('inventaire et tableau de bord', async () => {
+  const g = await login('gerant@exemple.ma'), com = await login('commercial@exemple.ma');
+  const mo = await art(g, 'MO-0001');
+  const inv = await g.post('/api/stock/inventaire', { motif: 'Inventaire annuel', lignes: [{ article_id: mo.id, quantite_comptee: 13 }] });
+  assert.equal(inv.status, 201); assert.equal(inv.body.ecarts[0].ecart, -2);
+  assert.equal((await art(g, 'MO-0001')).stock, 13);
+  const tb = (await g.get('/api/tableau-de-bord')).body;
+  // CA : facture BTP + facture directe Atlas + BL dérogation non facturé exclu + tickets (le ticket facturé compte une fois) − avoir
+  const docs = (await g.get('/api/ventes?statut=valide')).body;
+  const factTicket = docs.find((d) => d.type === 'facture' && /ticket/.test(d.notes || ''));
+  const attendu = docs.filter((d) => ['facture', 'ticket', 'avoir'].includes(d.type) && d.id !== factTicket.id)
+    .reduce((s, d) => s + (d.type === 'avoir' ? -1 : 1) * d.total_ht, 0);
+  assert.equal(tb.ca_ht, Math.round(attendu * 100) / 100);
+  assert.equal(tb.tickets, 2);
+  assert.ok(tb.marge > 0); assert.equal(tb.mensuel.length, 12);
+  assert.ok(tb.alertes.some((a) => a.reference === 'HY-0002'));
+  const tc = (await com.get('/api/tableau-de-bord')).body;
+  assert.equal(tc.marge, null); assert.equal(tc.valeur_stock, null);
+});

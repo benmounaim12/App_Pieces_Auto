@@ -18,7 +18,9 @@ const ICE = (v) => { const s = str(v, 20); if (s && !/^\d{15}$/.test(s)) throw b
 const CSEL = `SELECT c.*,
    COALESCE((SELECT sum(CASE d.type WHEN 'facture' THEN d.total_ttc ELSE -d.total_ttc END) FROM documents_vente d
              WHERE d.client_id = c.id AND d.statut = 'valide' AND d.type IN ('facture','avoir')), 0)
- - COALESCE((SELECT sum(r.montant) FROM reglements r WHERE r.client_id = c.id AND r.statut <> 'impaye'), 0) AS solde
+ - COALESCE((SELECT sum(r.montant) FROM reglements r WHERE r.client_id = c.id AND r.statut <> 'impaye'), 0)
+ + COALESCE((SELECT sum(i.montant) FROM imputations i JOIN reglements r ON r.id = i.reglement_id JOIN documents_vente t ON t.id = i.document_vente_id
+             WHERE r.client_id = c.id AND r.statut <> 'impaye' AND t.type = 'ticket'), 0) AS solde
  FROM clients c`;
 
 function lireClient(b) {
@@ -80,7 +82,8 @@ function lireFournisseur(b) {
 }
 tiersRouter.get('/fournisseurs', need('fournisseurs', 'voir'), wrap(async (req, res) => {
   const t = str(req.query.q, 100);
-  res.json((await q(`SELECT * FROM fournisseurs WHERE ($1::text IS NULL OR nom ILIKE '%' || $1 || '%' OR code ILIKE $1 || '%') AND (actif OR $2) ORDER BY nom LIMIT 500`,
+  res.json((await q(`SELECT f.*, COALESCE((SELECT sum(total_ttc) FROM documents_achat d WHERE d.fournisseur_id = f.id AND d.type = 'facture_fournisseur' AND d.statut = 'valide'), 0)
+      - COALESCE((SELECT sum(montant) FROM reglements r WHERE r.fournisseur_id = f.id AND r.statut <> 'impaye'), 0) AS solde FROM fournisseurs f WHERE ($1::text IS NULL OR f.nom ILIKE '%' || $1 || '%' OR f.code ILIKE $1 || '%') AND (f.actif OR $2) ORDER BY f.nom LIMIT 500`,
     [t, req.query.inactifs === '1'])).rows);
 }));
 tiersRouter.post('/fournisseurs', need('fournisseurs', 'creer'), wrap(async (req, res) => {

@@ -10,7 +10,9 @@
     "create-admin": "node scripts/create-admin.js",
     "test": "node --test test/api.test.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
@@ -19,6 +21,7 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "n2words": "^6.3.1",
+    "pdfmake": "^0.2.23",
     "pg": "^8.23.1"
   }
 }
