@@ -4,6 +4,7 @@ import Modal from '../components/Modal.vue';
 import { api, qs } from '../api.js';
 import { can, refresh, notify, confirmDialog } from '../store.js';
 import { useData } from '../composables.js';
+import { fmt } from '../utils.js';
 
 const rq = ref(''), q = ref(''); let t = null;
 watch(rq, (v) => { clearTimeout(t); t = setTimeout(() => { q.value = v; refresh(); }, 250); });
@@ -25,9 +26,9 @@ async function supprimer() {
     <div class="card" style="padding:12px 16px"><input v-model="rq" placeholder="Nom ou code" style="width:100%;padding:9px 12px"></div>
     <div v-if="error" class="inline-error">{{ error }}</div>
     <div class="card"><div class="tablewrap"><table>
-      <thead><tr><th>Code</th><th>Nom</th><th>Ville</th><th>Pays</th><th>Téléphone</th><th class="num">Délai (j)</th></tr></thead>
+      <thead><tr><th>Code</th><th>Nom</th><th>Ville</th><th>Pays</th><th>Téléphone</th><th class="num">Délai (j)</th><th class="num">Reste dû</th></tr></thead>
       <tbody><tr v-for="x in fournisseurs || []" :key="x.id" class="row-click" :class="{ muted: !x.actif }" @click="ouvrir(x)">
-        <td class="mono">{{ x.code }}</td><td><b>{{ x.nom }}</b></td><td>{{ x.ville }}</td><td>{{ x.pays }}</td><td>{{ x.telephone }}</td><td class="num">{{ x.delai_paiement_j }}</td></tr></tbody>
+        <td class="mono">{{ x.code }}</td><td><b>{{ x.nom }}</b></td><td>{{ x.ville }}</td><td>{{ x.pays }}</td><td>{{ x.telephone }}</td><td class="num">{{ x.delai_paiement_j }}</td><td class="num mono">{{ fmt(x.solde) }}</td></tr></tbody>
     </table></div></div>
     <Modal v-if="modal" wide :title="f.id ? `Fournisseur ${f.code}` : 'Nouveau fournisseur'" :on-submit="enregistrer" :hide-submit="!can('fournisseurs', f.id ? 'modifier' : 'creer')" @close="modal = false">
       <div class="field-row"><label>Raison sociale</label><input v-model="f.nom" required></div>
@@ -42,6 +43,7 @@ async function supprimer() {
       </div>
       <div class="field-row"><label>Notes</label><input v-model="f.notes"></div>
       <div v-if="f.id" class="field-row" style="border-bottom:none"><label>Actif</label><input type="checkbox" v-model="f.actif"></div>
+      <router-link v-if="f.id" class="btn ghost small" :to="'/releve/fournisseur/' + f.id" style="margin-right:6px">Relevé de compte</router-link>
       <button v-if="f.id && can('fournisseurs', 'supprimer')" type="button" class="btn danger small" @click="supprimer">Supprimer le fournisseur</button>
     </Modal>
   </div>

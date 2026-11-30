@@ -25,7 +25,8 @@ async function ajuster() {
   <div class="page active">
     <div class="page-head">
       <div><h1>Stock</h1><div class="sub">Le stock est la somme des mouvements : réceptions, livraisons, tickets, avoirs et ajustements.</div></div>
-      <div><button v-if="can('stock', 'modifier')" class="btn amber" @click="ouvrir">Ajuster le stock</button></div>
+      <div><router-link v-if="can('stock', 'modifier')" class="btn ghost" to="/stock/inventaire">Inventaire</router-link>
+        <button v-if="can('stock', 'modifier')" class="btn amber" @click="ouvrir">Ajuster le stock</button></div>
     </div>
     <div v-if="valeur" class="kpi-row">
       <div class="kpi"><div class="label">Valeur du stock (coût moyen)</div><div class="value mono">{{ fmt(valeur.valeur) }} Dhs</div></div>

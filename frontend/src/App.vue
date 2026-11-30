@@ -20,7 +20,7 @@ onMounted(async () => {
 watch(() => state.me, (me) => {
   if (!me) return;
   const r = ROUTES.find((x) => x.name === route.name);
-  if (r && !r.allowed()) router.replace({ name: premierePage() });
+  if (route.name === 'accueil' || (r && !r.allowed())) router.replace({ name: premierePage() });
 });
 
 const icons = {
@@ -41,6 +41,7 @@ const LABELS = { comptoir: 'Comptoir', ventes: 'Ventes', reglements: 'Règlement
   achats: 'Achats', dashboard: 'Tableau de bord', parametres: 'Paramètres', utilisateurs: 'Utilisateurs et rôles', journal: "Journal d'activité" };
 const GROUPS = [['Vente', ['comptoir', 'ventes', 'reglements', 'clients']], ['Catalogue et stock', ['articles', 'stock', 'achats', 'fournisseurs']],
   ['Pilotage', ['dashboard']], ['Administration', ['parametres', 'utilisateurs', 'journal']]];
+const ACTIF = { document_vente: 'ventes', document_achat: 'achats', inventaire: 'stock', releve: 'reglements' };
 const nav = computed(() => GROUPS.map(([g, names]) => ({ g, items: names.map((n) => ROUTES.find((r) => r.name === n)).filter((r) => r && r.allowed()) })).filter((x) => x.items.length));
 
 const initials = computed(() => (state.me ? state.me.user.nom.split(/[\s—-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') : ''));
@@ -56,6 +57,7 @@ function closeMenus(e) { if (!e.target.closest('.user-select-wrap')) userMenu.va
 <template>
   <div v-if="!state.ready" class="loading">Chargement…</div>
   <Login v-else-if="!state.me" />
+  <router-view v-else-if="route.meta.nu" />
   <div v-else style="display:flex;min-height:100vh;width:100%" @click="closeMenus">
     <IdleGuard />
     <div class="sidebar">
@@ -66,7 +68,7 @@ function closeMenus(e) { if (!e.target.closest('.user-select-wrap')) userMenu.va
       <nav>
         <template v-for="g in nav" :key="g.g">
           <div class="nav-group">{{ g.g }}</div>
-          <router-link v-for="r in g.items" :key="r.name" :to="r.path" class="nav-item" :class="{ active: route.name === r.name }" style="text-decoration:none">
+          <router-link v-for="r in g.items" :key="r.name" :to="r.path" class="nav-item" :class="{ active: route.name === r.name || ACTIF[route.name] === r.name }" style="text-decoration:none">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" v-html="icons[r.name]"></svg>{{ LABELS[r.name] }}
           </router-link>
         </template>

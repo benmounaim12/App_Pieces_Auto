@@ -55,6 +55,10 @@ const exporter = () => downloadCSV('clients.csv', [['Code', 'Type', 'Nom', 'ICE'
       </div>
       <div class="field-row"><label>Notes</label><input v-model="c.notes"></div>
       <div v-if="c.id && c.type !== 'comptoir'" class="field-row" style="border-bottom:none"><label>Actif</label><input type="checkbox" v-model="c.actif"></div>
+      <div v-if="c.id" style="display:flex;gap:6px;margin-top:10px">
+        <router-link class="btn ghost small" :to="'/releve/client/' + c.id">Relevé de compte</router-link>
+        <router-link v-if="can('ventes', 'voir')" class="btn ghost small" :to="{ path: '/ventes/nouveau', query: { type: 'devis', client: c.id } }">Nouveau devis</router-link>
+      </div>
       <button v-if="c.id && c.type !== 'comptoir' && can('clients', 'supprimer')" type="button" class="btn danger small" @click="supprimer">Supprimer le client</button>
     </Modal>
   </div>

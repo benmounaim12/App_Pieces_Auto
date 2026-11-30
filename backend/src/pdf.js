@@ -24,15 +24,12 @@ function enPdf(def) {
 }
 
 // Écrou hexagonal de la charte
-const logo = { canvas: [
-  { type: 'polyline', closePath: true, color: ORANGE, points: [{ x: 18, y: 0 }, { x: 34, y: 9 }, { x: 34, y: 27 }, { x: 18, y: 36 }, { x: 2, y: 27 }, { x: 2, y: 9 }] },
-  { type: 'ellipse', x: 18, y: 18, r1: 7, r2: 7, color: '#FFFFFF' },
-] };
+const logo = { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 4l24 14v28L32 60 8 46V18z" fill="#C2410C"/><circle cx="32" cy="32" r="11" fill="#FFFFFF"/></svg>', width: 36 };
 
 function entete(soc, titre, numero, infos) {
   return [
     { columns: [
-      { width: 44, stack: [logo] },
+      { width: 46, ...logo },
       { width: '*', stack: [
         { text: soc.raison_sociale.toUpperCase(), bold: true, fontSize: 14 },
         { text: [soc.adresse, soc.ville].filter(Boolean).join(' · '), color: ACIER },

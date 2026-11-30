@@ -41,3 +41,19 @@ export function parseCSV(text) {
   if (cell || row.length) { row.push(cell); rows.push(row); }
   return rows.filter((r) => r.some((c) => c.trim()));
 }
+
+export const TYPES_VENTE = { devis: 'Devis', commande: 'Commande', bl: 'Bon de livraison', facture: 'Facture', avoir: 'Avoir', ticket: 'Ticket' };
+export const TYPES_ACHAT = { commande_fournisseur: 'Commande fournisseur', reception: 'Réception', facture_fournisseur: 'Facture fournisseur' };
+export const STATUTS = { brouillon: 'Brouillon', valide: 'Validé', annule: 'Annulé' };
+export const MODES = { especes: 'Espèces', carte: 'Carte', cheque: 'Chèque', lcn: 'LCN', virement: 'Virement' };
+export const STATUT_REGLEMENT = { en_portefeuille: 'En portefeuille', encaisse: 'Encaissé', impaye: 'Impayé' };
+export const today = () => new Date().toISOString().slice(0, 10);
+const r2 = (n) => Math.round(n * 100) / 100;
+// Totaux côté écran (le serveur recalcule et fait foi)
+export function totauxLignes(lignes, remiseGlobale = 0) {
+  const k = 1 - (Number(remiseGlobale) || 0) / 100; const parTaux = {}; let ht = 0;
+  for (const l of lignes) { const base = r2(r2((Number(l.quantite) || 0) * (Number(l.prix_unitaire_ht) || 0) * (1 - (Number(l.remise_pct) || 0) / 100)) * k); ht += base; parTaux[l.taux_tva] = r2((parTaux[l.taux_tva] || 0) + base); }
+  const tva = Object.entries(parTaux).map(([taux, base]) => ({ taux: Number(taux), base, tva: r2(base * Number(taux) / 100) }));
+  const total_ht = r2(ht), total_tva = r2(tva.reduce((s, x) => s + x.tva, 0));
+  return { total_ht, total_tva, total_ttc: r2(total_ht + total_tva), tva };
+}

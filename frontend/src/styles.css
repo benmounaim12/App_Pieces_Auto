@@ -333,3 +333,4 @@
 a.btn{text-decoration:none;}
 
 .muted{color:var(--ink-soft);font-size:12px;}
+td.mono{white-space:nowrap;}

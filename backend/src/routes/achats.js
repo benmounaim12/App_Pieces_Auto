@@ -187,7 +187,7 @@ achatsRouter.get('/tableau-de-bord', need('tableau_de_bord', 'voir'), wrap(async
     WHERE r.statut = 'en_portefeuille' AND r.sens = 'client' AND (r.echeance IS NULL OR r.echeance <= current_date + 7) ORDER BY r.echeance NULLS FIRST LIMIT 10`)).rows;
   const stock = marges ? (await q(`SELECT COALESCE(sum(s.quantite * a.cmup) FILTER (WHERE s.quantite > 0), 0) AS valeur FROM articles a JOIN v_stock s ON s.article_id = a.id`)).rows[0].valeur : null;
   const dormants = marges ? (await q(`SELECT a.reference, a.designation, s.quantite AS stock, round(s.quantite * a.cmup, 2) AS valeur FROM articles a JOIN v_stock s ON s.article_id = a.id
-    WHERE s.quantite > 0 AND NOT EXISTS (SELECT 1 FROM mouvements_stock m WHERE m.article_id = a.id AND m.quantite < 0 AND m.date > now() - interval '180 days')
+    WHERE s.quantite > 0 AND NOT EXISTS (SELECT 1 FROM mouvements_stock m WHERE m.article_id = a.id AND m.date > now() - interval '180 days')
     ORDER BY s.quantite * a.cmup DESC LIMIT 10`)).rows : null;
   res.json({ du, au, ca_ht: Number(ca.ca_ht), tickets: ca.tickets, factures: ca.factures, panier_moyen: round2(ca.panier), marge,
     taux_marge: marge != null && Number(ca.ca_ht) ? round2((marge / Number(ca.ca_ht)) * 100) : null,

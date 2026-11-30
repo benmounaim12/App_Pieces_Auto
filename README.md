@@ -10,23 +10,26 @@ Stack reprise de gestion.veridis.ma (charte propre au client : « Atelier & sign
 - **Base** : PostgreSQL 16 — schéma dans `backend/sql/`, appliqué automatiquement au démarrage
 - **Hébergement** : Docker Compose (application, PostgreSQL, Caddy pour le HTTPS) — voir `docker-compose.prod.yml` et `deploy/`
 
-## Avancement
+## Modules
 
 | Lot | Contenu | État |
 | --- | --- | --- |
-| 1 — Socle et catalogue | Connexion, rôles et droits, paramètres société, articles (références OEM, équivalences, compatibilités véhicules/engins), familles, marques, stock et ajustements, clients, fournisseurs, import CSV, journal | **fait** |
-| 2 — Ventes et stock | Devis, commandes, BL, factures, avoirs, sorties de stock, PDF conformes | à faire |
-| 3 — Comptoir et règlements | Écran comptoir, ticket 80 mm, clôture de caisse, règlements, chèques et LCN, relevés | à faire |
-| 4 — Achats et pilotage | Commandes et réceptions fournisseurs, CMUP, frais d'approche, inventaire, tableaux de bord | à faire |
+| 1 — Socle et catalogue | Connexion, rôles et droits, paramètres société, articles (références OEM, équivalences, compatibilités véhicules/engins), familles, marques, stock et ajustements, clients, fournisseurs, import CSV, journal | fait |
+| 2 — Ventes | Devis → commande → BL → facture → avoir, regroupement de BL, facture directe (BL automatique), PDF A4 aux couleurs de la charte, montant en lettres | fait |
+| 3 — Comptoir et règlements | Sessions de caisse, vente rapide à la douchette, multi-paiement et rendu monnaie, ticket 80 mm, facture du ticket, clôture avec écart ; encaissements, chèques et LCN en portefeuille, impayés, relevés clients et fournisseurs | fait |
+| 4 — Achats et pilotage | Commandes fournisseurs, réceptions avec frais d'approche et coût moyen pondéré, factures et paiements fournisseurs, inventaire par écarts, tableau de bord (CA, marge, encours, alertes, meilleures ventes, stock dormant) | fait |
 
-Le schéma de base contient déjà les tables des lots 2 à 4 (documents de vente et d'achat, lignes, mouvements, règlements, numérotation sans trou).
+Page d'accueil selon le rôle : tableau de bord (gérant, commercial, comptable), comptoir (caissier), articles (magasinier).
 
 ## Règles clés
 
 - Le **stock** est la somme des mouvements ; il ne bouge qu'à la livraison (BL, ticket), à la réception, à l'avoir et à l'ajustement (motif obligatoire).
 - La **recherche** trouve une pièce par référence interne, code-barres, référence constructeur ou équivalente — saisie avec ou sans espaces, tirets, points — par désignation ou par véhicule compatible.
 - Les **prix d'achat, coûts et marges** ne sont envoyés par l'API qu'aux rôles qui ont le droit « Prix d'achat : voir ».
-- **Numérotation** des factures et avoirs : séquentielle par année, attribuée à la validation, sans trou (`prochain_numero()` dans la transaction).
+- **Numérotation** de tous les documents (DV, BC, BL, FA, AV, TK, CF, BR, FF) : séquentielle par année, attribuée à la validation, sans trou (`prochain_numero()` dans la transaction). Un document validé est figé ; une facture se corrige par un avoir.
+- **Dérogations** (droit « Dérogations : valider ») : stock insuffisant (si autorisé dans les paramètres), prix net sous le prix d'achat, plafond de crédit dépassé. Chaque dérogation est inscrite au journal.
+- **Chiffre d'affaires** : factures + tickets − avoirs ; une facture éditée depuis un ticket n'est pas comptée deux fois.
+- **PDF** générés côté serveur avec pdfmake (aucun navigateur requis) ; le ticket s'imprime depuis le navigateur sur imprimante thermique 80 mm.
 - **Droits** par module × action (voir, créer, modifier, valider, supprimer, exporter), vérifiés côté serveur. Le rôle Gérant est verrouillé ; on ne peut attribuer que des droits qu'on possède ; il reste toujours un gérant actif.
 
 ## Usage local
