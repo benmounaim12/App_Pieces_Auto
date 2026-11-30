@@ -1,11 +1,10 @@
 <script setup>
-defineProps({ height: { type: Number, default: 30 } });
+defineProps({ height: { type: Number, default: 30 }, clair: { type: Boolean, default: false } });
 </script>
 <template>
-  <!-- engrenage stylisé, couleur or de la charte -->
-  <svg :height="height" :width="height" viewBox="0 0 32 32" role="img" aria-label="Gestion pièces">
-    <rect x="1" y="1" width="30" height="30" rx="7" fill="none" stroke="#C9A14A" stroke-width="2"/>
-    <circle cx="16" cy="16" r="5" fill="none" stroke="#C9A14A" stroke-width="2"/>
-    <path d="M16 6v3M16 23v3M6 16h3M23 16h3M8.9 8.9l2.1 2.1M21 21l2.1 2.1M8.9 23.1l2.1-2.1M21 11l2.1-2.1" stroke="#C9A14A" stroke-width="2" stroke-linecap="round"/>
+  <!-- Symbole de la charte « Atelier & signal » : écrou hexagonal orange -->
+  <svg :height="height" :width="height" viewBox="0 0 64 64" role="img" aria-label="Gestion pièces">
+    <path d="M32 4l24 14v28L32 60 8 46V18z" :fill="clair ? '#C2410C' : '#F26B1D'"/>
+    <circle cx="32" cy="32" r="11" :fill="clair ? '#FFFFFF' : '#12171E'"/>
   </svg>
 </template>

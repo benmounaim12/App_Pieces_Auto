@@ -3,7 +3,7 @@
 Application web de gestion commerciale pour une société de vente de pièces de rechange auto et engins :
 une société, un dépôt, 5 à 6 utilisateurs, vente en compte (devis → BC → BL → facture → avoir) et au comptoir avec ticket.
 
-Stack reprise de gestion.veridis.ma :
+Stack reprise de gestion.veridis.ma (charte propre au client : « Atelier & signal », graphite et orange, polices Archivo, Inter, JetBrains Mono) :
 
 - **Interface** : Vue 3 + Vite (dossier `frontend/`), compilée dans `backend/public`
 - **API** : Node.js 20+ et Express 5 (dossier `backend/`)

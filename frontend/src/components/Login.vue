@@ -14,7 +14,7 @@ async function submit() {
 <template>
   <div class="login-wrap">
     <form class="login-card" @submit.prevent="submit">
-      <div class="login-logo"><BrandMark :height="64" /></div>
+      <div class="login-logo"><BrandMark :height="64" clair /></div>
       <h1>{{ brand.nom }}</h1>
       <div class="sub">{{ brand.accroche }}</div>
       <label for="em">Email</label><input id="em" v-model="email" type="email" autocomplete="username" required autofocus>
