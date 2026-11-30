@@ -49,5 +49,5 @@ Tests de l'API : créer une base `pieces_test`, puis `cd backend && TEST_DATABAS
 
 ## Mise en production
 
-Sur un serveur Ubuntu neuf : cloner le dépôt puis `sudo bash deploy/install.sh` (pare-feu, Docker, `.env` généré, HTTPS automatique).
+Voir `DEPLOIEMENT.md` : démo gratuite sur Render + Neon, ou production sur serveur avec `deploy/install.sh` (pare-feu, Docker, `.env` généré, HTTPS automatique).
 Sauvegarde quotidienne : `deploy/backup.sh` (à planifier avec cron, copie hors serveur via rclone).

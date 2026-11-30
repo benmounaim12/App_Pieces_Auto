@@ -1,0 +1,26 @@
+# Démo en ligne sur Render (offre gratuite) ; base PostgreSQL gratuite chez Neon.
+# Render → New → Blueprint → ce dépôt. Voir DEPLOIEMENT.md.
+services:
+  - type: web
+    name: pieces-auto-demo
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false          # à coller depuis Neon
+      - key: SEED_DEMO
+        value: "true"        # démo : comptes et 12 mois d'activité fictifs au premier démarrage
+      - key: DEMO_PASSWORD
+        sync: false          # mot de passe commun des comptes de démonstration

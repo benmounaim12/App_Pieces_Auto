@@ -7,7 +7,7 @@ export async function bootstrap(log = console.log) {
   if (n > 0) return;
   if (process.env.SEED_DEMO === 'true') {
     const { seedDemo } = await import('../scripts/seed-demo.js');
-    await seedDemo();
+    await seedDemo({ historique: process.env.DEMO_HISTORIQUE !== 'false' });
     log('Données de démonstration chargées.');
     return;
   }

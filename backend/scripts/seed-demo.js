@@ -3,8 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { pool } from '../src/db.js';
 import { hash } from '../src/auth.js';
 import { migrate } from './migrate.js';
+import { historiqueDemo } from './historique-demo.js';
 
-export async function seedDemo() {
+// historique : ajoute douze mois d'activité fictive (désactivé pour les tests automatiques)
+export async function seedDemo({ historique = false } = {}) {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
@@ -54,11 +56,12 @@ export async function seedDemo() {
         ['CL' + String(i + 1).padStart(5, '0'), type, nom, ice, ville, plafond, remise, type === 'professionnel' ? 30 : 0]);
     for (const [i, [nom, ville, pays]] of [['Distri Filtres Maroc', 'Casablanca', 'Maroc'], ['Engins Parts Europe', 'Valence', 'Espagne']].entries())
       await c.query('INSERT INTO fournisseurs (code, nom, ville, pays, delai_paiement_j) VALUES ($1,$2,$3,$4,60)', ['FR' + String(i + 1).padStart(5, '0'), nom, ville, pays]);
+    if (historique) await historiqueDemo(c);
     await c.query('COMMIT');
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  migrate().then(seedDemo).then(() => { console.log('Données de démonstration chargées (mot de passe : Demo2026!).'); return pool.end(); })
+  migrate().then(() => seedDemo({ historique: process.env.DEMO_HISTORIQUE !== 'false' })).then(() => { console.log('Données de démonstration chargées (mot de passe : Demo2026!).'); return pool.end(); })
     .catch((e) => { console.error(e.message); process.exit(1); });
 }
