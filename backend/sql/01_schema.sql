@@ -61,7 +61,7 @@ CREATE INDEX ix_journal_date ON journal_activite (date DESC);
 -- ---------------------------------------------------------------- Société (ligne unique)
 CREATE TABLE parametres_societe (
   id                 int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  raison_sociale     text NOT NULL DEFAULT 'Ma société',
+  raison_sociale     text NOT NULL DEFAULT 'JAYA Machines',
   activite           text DEFAULT 'Vente de pièces de rechange auto et engins',
   adresse            text,
   ville              text,

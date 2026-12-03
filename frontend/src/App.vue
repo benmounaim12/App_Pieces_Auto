@@ -63,7 +63,7 @@ function closeMenus(e) { if (!e.target.closest('.user-select-wrap')) userMenu.va
     <div class="sidebar">
       <div class="brand">
         <BrandMark class="brand-mark" :height="30" />
-        <div class="brand-text">{{ state.me.societe?.raison_sociale || 'Gestion pièces' }}<br><small>Gestion commerciale</small></div>
+        <div class="brand-text">{{ state.me.societe?.raison_sociale || 'JAYA Machines' }}<br><small>Gestion commerciale</small></div>
       </div>
       <nav>
         <template v-for="g in nav" :key="g.g">
