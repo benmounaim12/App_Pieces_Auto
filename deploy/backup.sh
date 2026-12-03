@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 DEST="${BACKUP_DIR:-$HOME/sauvegardes}"
 mkdir -p "$DEST"
 FICHIER="$DEST/gestion_$(date +%Y-%m-%d_%H%M).sql.gz"
-docker compose -f docker-compose.prod.yml exec -T db pg_dump -U gestion --no-owner gestion | gzip > "$FICHIER"
+docker compose -f docker-compose.prod.yml exec -T pieces-db pg_dump -U gestion --no-owner gestion | gzip > "$FICHIER"
 # refuse un fichier vide ou minuscule (sauvegarde ratée)
 [ "$(stat -c%s "$FICHIER")" -gt 2000 ] || { echo "Sauvegarde suspecte : $FICHIER" >&2; exit 1; }
 find "$DEST" -name 'gestion_*.sql.gz' -mtime +14 -delete

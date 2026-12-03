@@ -1,7 +1,7 @@
-# Production : Caddy (HTTPS automatique) + application + PostgreSQL. Aucun port de l'app ni de la base n'est exposé à Internet.
+# Production : application + PostgreSQL, derrière le Caddy partagé de la gestion (voir DEPLOIEMENT-VPS-PARTAGE.md). Aucun port de l'app ni de la base n'est exposé à Internet.
 # Usage : cp deploy/env.production.example .env  (puis remplir)  &&  docker compose -f docker-compose.prod.yml up -d --build
 services:
-  db:
+  pieces-db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -14,36 +14,29 @@ services:
       test: ["CMD-SHELL", "pg_isready -U gestion"]
       interval: 5s
       retries: 10
-  app:
+  pieces:
     build: .
     restart: unless-stopped
     depends_on:
-      db:
+      pieces-db:
         condition: service_healthy
     environment:
       NODE_ENV: production
       TRUST_PROXY: "1"
-      DATABASE_URL: postgres://gestion:${POSTGRES_PASSWORD}@db:5432/gestion
+      DATABASE_URL: postgres://gestion:${POSTGRES_PASSWORD}@pieces-db:5432/gestion
       JWT_SECRET: ${JWT_SECRET:?à définir dans .env}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?à définir dans .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?à définir dans .env}
       ADMIN_NOM: ${ADMIN_NOM:-Gérant}
       SEED_DEMO: "false"
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    depends_on:
-      - app
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      DOMAIN: ${DOMAIN:?à définir dans .env}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+    networks:
+      - default
+      - web
+# Réseau partagé avec le Caddy de la gestion (gestion.veridis.ma) : c'est lui qui sert le HTTPS pour cette application.
+# Il doit exister avant le démarrage : démarrer d'abord la gestion (docker compose -f docker-compose.prod.yml up -d dans ~/gestion).
+networks:
+  web:
+    name: veridis_web
+    external: true
 volumes:
   donnees:
-  caddy_data:
-  caddy_config:

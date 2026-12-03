@@ -53,10 +53,10 @@ fi
 echo "== 5/6 Lancement =="
 docker compose -f docker-compose.prod.yml up -d --build
 for i in $(seq 1 40); do
-  docker compose -f docker-compose.prod.yml logs app 2>/dev/null | grep -q "API prête" && break
+  docker compose -f docker-compose.prod.yml logs pieces 2>/dev/null | grep -q "API prête" && break
   sleep 3
 done
-docker compose -f docker-compose.prod.yml logs --tail 5 app
+docker compose -f docker-compose.prod.yml logs --tail 5 pieces
 
 echo "== 6/6 Sauvegarde quotidienne (02h30) =="
 chmod +x deploy/backup.sh
