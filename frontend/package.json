@@ -9,6 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "read-excel-file": "^9.3.24",
     "vue": "^3.5.45",
     "vue-router": "^5.5.1"

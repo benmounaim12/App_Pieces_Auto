@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "migrate": "node scripts/migrate.js",
     "seed:demo": "node scripts/seed-demo.js",
+    "import:jaya": "node scripts/import-catalogue-jaya.js",
     "create-admin": "node scripts/create-admin.js",
     "test": "node --test test/api.test.js"
   },

@@ -1,4 +1,5 @@
 <script setup>
+import Icone from '../components/Icone.vue';
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Modal from '../components/Modal.vue';
@@ -62,10 +63,10 @@ const exporter = () => downloadCSV('reglements.csv', [['Date', 'Tiers', 'Mode', 
         <template v-if="can('reglements', 'creer')"><button class="btn ghost" @click="ouvrir('fournisseur')">+ Paiement fournisseur</button>
           <button class="btn amber" @click="ouvrir('client')">+ Encaissement client</button></template></div>
     </div>
-    <div class="tabs-inline no-print">
-      <div :class="{ active: !onglet }" @click="onglet = null">Clients</div>
-      <div :class="{ active: onglet === 'portefeuille' }" @click="onglet = 'portefeuille'">Chèques et LCN en portefeuille</div>
-      <div :class="{ active: onglet === 'fournisseurs' }" @click="onglet = 'fournisseurs'">Fournisseurs</div>
+    <div class="bascules no-print" role="tablist">
+      <button type="button" role="tab" class="bascule" :class="{ on: !onglet }" :aria-selected="!onglet" @click="onglet = null"><Icone nom="clients" />Encaissements clients</button>
+      <button type="button" role="tab" class="bascule" :class="{ on: onglet === 'portefeuille' }" :aria-selected="onglet === 'portefeuille'" @click="onglet = 'portefeuille'"><Icone nom="cheque" />Chèques et LCN en portefeuille</button>
+      <button type="button" role="tab" class="bascule" :class="{ on: onglet === 'fournisseurs' }" :aria-selected="onglet === 'fournisseurs'" @click="onglet = 'fournisseurs'"><Icone nom="fournisseurs" />Paiements fournisseurs</button>
     </div>
     <div v-if="error" class="inline-error">{{ error }}</div>
     <div class="card"><div class="tablewrap"><table>

@@ -1,4 +1,5 @@
 <script setup>
+import Icone from '../components/Icone.vue';
 import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, qs } from '../api.js';
@@ -11,7 +12,7 @@ const rq = ref(''), q = ref(''); let t = null;
 watch(rq, (v) => { clearTimeout(t); t = setTimeout(() => { q.value = v; }, 250); });
 const { data: docs, error } = useData(() => api.get('/achats' + qs({ type: type.value, q: q.value })));
 watch(() => [type.value, q.value], refresh);
-const ONGLETS = [['', 'Tous'], ['commande_fournisseur', 'Commandes'], ['reception', 'Réceptions'], ['facture_fournisseur', 'Factures']];
+const ONGLETS = [['', 'Tous', 'achats'], ['commande_fournisseur', 'Commandes', 'commande'], ['reception', 'Réceptions', 'reception'], ['facture_fournisseur', 'Factures', 'facture']];
 </script>
 <template>
   <div class="page active">
@@ -22,7 +23,7 @@ const ONGLETS = [['', 'Tous'], ['commande_fournisseur', 'Commandes'], ['receptio
         <router-link class="btn amber" :to="{ path: '/achats/nouveau', query: { type: 'commande_fournisseur' } }">+ Commande fournisseur</router-link>
       </div>
     </div>
-    <div class="tabs-inline no-print"><div v-for="[k, l] in ONGLETS" :key="k" :class="{ active: (type || '') === k }" @click="type = k || null">{{ l }}</div></div>
+    <div class="bascules no-print" role="tablist"><button v-for="[k, l, ic] in ONGLETS" :key="k" type="button" role="tab" class="bascule" :class="{ on: (type || '') === k }" :aria-selected="(type || '') === k" @click="type = k || null"><Icone :nom="ic" />{{ l }}</button></div>
     <div class="card" style="padding:12px 16px"><input v-model="rq" placeholder="Numéro, n° fournisseur ou fournisseur" style="width:100%;padding:9px 12px"></div>
     <div v-if="error" class="inline-error">{{ error }}</div>
     <div class="card"><div class="tablewrap"><table>

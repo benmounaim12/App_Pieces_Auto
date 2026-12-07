@@ -11,7 +11,7 @@
    - `DATABASE_URL` : la connection string de Neon ;
    - `DEMO_PASSWORD` : le mot de passe des comptes de démonstration (par exemple `Demo2026!`).
 3. « Apply ». La première construction prend quelques minutes. Au premier démarrage, l'application crée les tables,
-   les comptes et douze mois d'activité fictive. Quand Render affiche « Live », ouvrir l'adresse `https://pieces-auto-demo.onrender.com` (ou celle indiquée).
+   les comptes, le catalogue réel de JAYA Machines (104 articles, stock au 01/12/2026) et douze mois d'activité fictive. Quand Render affiche « Live », ouvrir l'adresse `https://pieces-auto-demo.onrender.com` (ou celle indiquée).
 
 Comptes de démonstration (mot de passe : `DEMO_PASSWORD`) :
 

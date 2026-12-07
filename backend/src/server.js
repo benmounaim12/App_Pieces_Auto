@@ -15,6 +15,7 @@ import { ventesRouter } from './routes/ventes.js';
 import { comptoirRouter } from './routes/comptoir.js';
 import { reglementsRouter } from './routes/reglements.js';
 import { achatsRouter } from './routes/achats.js';
+import { accueilRouter } from './routes/accueil.js';
 
 export function createApp() {
   const app = express();
@@ -22,8 +23,8 @@ export function createApp() {
   if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
   app.use(helmet({
     contentSecurityPolicy: { directives: {
-      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-      fontSrc: ["'self'", 'https://fonts.gstatic.com'], imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"],
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'"], imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"],
     } },
   }));
   // Outil interne : jamais dans les moteurs de recherche (en-tête sur toutes les réponses, API comprise)
@@ -36,7 +37,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRouter);
   app.use('/api', requireAuth);
-  app.use('/api', adminRouter, catalogueRouter, stockRouter, tiersRouter, ventesRouter, comptoirRouter, reglementsRouter, achatsRouter);
+  app.use('/api', adminRouter, catalogueRouter, stockRouter, tiersRouter, ventesRouter, comptoirRouter, reglementsRouter, achatsRouter, accueilRouter);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Route inconnue.')));
 
   // Interface Vue compilée (dossier public/), avec repli sur index.html

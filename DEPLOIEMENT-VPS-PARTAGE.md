@@ -30,6 +30,16 @@ La construction demande de la mémoire : ne jamais construire les deux applicati
 
 Ouvrir https://jaya.veridis.ma et se connecter avec ADMIN_EMAIL / ADMIN_PASSWORD.
 
+## 3 bis. Charger le catalogue et le stock réels (une seule fois)
+La liste du client (`liste_pieces_jaya_machine_v13.xlsx`, 01/12/2026) est déjà convertie dans `backend/data/catalogue-jaya.json` :
+104 articles, 530 pièces, prix d'achat TTC convertis en HT, prix de vente = achat HT + 30 % (modifiables ensuite).
+```
+docker compose -f docker-compose.prod.yml exec pieces node scripts/import-catalogue-jaya.js
+```
+Le script refuse de tourner si la base contient déjà des articles. Les 13 points à vérifier avec le client
+(prix non indiqués, références manquantes, doublons regroupés) sont listés dans `backend/data/catalogue-jaya-a-completer.txt`.
+Pour une liste plus récente : écran **Pièces → Importer (Excel ou CSV)**, le fichier Excel du client se lit tel quel.
+
 ## 4. Sauvegardes (une par outil)
 ```
 chmod +x deploy/backup.sh && ./deploy/backup.sh

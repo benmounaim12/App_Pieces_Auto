@@ -1,5 +1,7 @@
 <script setup>
+import Icone from '../components/Icone.vue';
 import { ref, reactive, computed, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import Modal from '../components/Modal.vue';
 import { api, qs } from '../api.js';
 import { can, refresh, notify, confirmDialog } from '../store.js';
@@ -7,10 +9,16 @@ import { useData } from '../composables.js';
 import { fmt, qte, downloadCSV, CATEGORIES_VEHICULE, TYPES_REF } from '../utils.js';
 import { lireTableur, preparerLignes } from '../import-tableur.js';
 
+const iconeFamille = (l) => { const x = l.toLowerCase();
+  return /filtr/.test(x) ? 'filtration' : /joint/.test(x) ? 'joints' : /huile|graisse/.test(x) ? 'huiles' : /liquide|frein/.test(x) ? 'liquides'
+    : /nettoy/.test(x) ? 'nettoyants' : /usure|godet/.test(x) ? 'usure' : 'moteur'; };
 const voitAchat = computed(() => can('prix_achat', 'voir'));
-const f = reactive({ q: '', famille: '', marque: '', alerte: false, inactifs: false });
+const route = useRoute();
+const f = reactive({ q: route.query.q || '', famille: route.query.famille || '', marque: '', alerte: route.query.alerte === '1', inactifs: false });
+// recherche lancée depuis l'en-tête ou l'accueil
+watch(() => route.query, (qy) => { if (route.name !== 'articles') return; f.q = qy.q || ''; recherche.value = f.q; f.famille = qy.famille || ''; f.alerte = qy.alerte === '1'; });
 // la recherche part 250 ms après la dernière frappe (douchette ou clavier)
-const recherche = ref('');
+const recherche = ref(f.q);
 let t = null;
 watch(() => f.q, (v) => { clearTimeout(t); t = setTimeout(() => { recherche.value = v; }, 250); });
 
@@ -88,7 +96,7 @@ function exporter() {
 <template>
   <div class="page active">
     <div class="page-head">
-      <div><h1>Articles</h1><div class="sub">Recherche par référence interne, référence constructeur ou équivalente, code-barres, désignation ou véhicule.</div></div>
+      <div><h1>Pièces</h1><div class="sub">Recherche par référence interne, référence constructeur ou équivalente, code-barres, désignation ou véhicule.</div></div>
       <div>
         <button v-if="can('articles', 'exporter')" class="btn ghost" @click="exporter">Exporter</button>
         <template v-if="can('articles', 'creer')">
@@ -100,12 +108,16 @@ function exporter() {
 
     <div class="card" style="padding:12px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <input v-model="f.q" placeholder="Référence, OEM, code-barres, désignation, véhicule…" autofocus style="flex:1;min-width:280px;padding:9px 12px;font-size:15px">
-      <select v-model="f.famille"><option value="">Toutes familles</option><option v-for="x in familles || []" :key="x.id" :value="x.id">{{ x.libelle }}</option></select>
       <select v-model="f.marque"><option value="">Toutes marques</option><option v-for="x in marques || []" :key="x.id" :value="x.id">{{ x.libelle }}</option></select>
-      <label class="sub-note"><input type="checkbox" v-model="f.alerte"> Sous le stock minimum</label>
+      <button type="button" class="bascule" :class="{ on: f.alerte }" :aria-pressed="f.alerte" @click="f.alerte = !f.alerte"><Icone nom="alerte" />Sous le minimum</button>
       <label class="sub-note"><input type="checkbox" v-model="f.inactifs"> Inclure les inactifs</label>
     </div>
 
+    <div class="bascules" role="tablist" aria-label="Familles">
+      <button type="button" role="tab" class="bascule" :class="{ on: !f.famille }" :aria-selected="!f.famille" @click="f.famille = ''"><Icone nom="articles" />Toutes</button>
+      <button v-for="x in (familles || []).filter((x) => x.nb_articles)" :key="x.id" type="button" role="tab" class="bascule" :class="{ on: f.famille === x.id }" :aria-selected="f.famille === x.id"
+              @click="f.famille = x.id"><Icone :nom="iconeFamille(x.libelle)" />{{ x.libelle }}<span class="compteur">{{ x.nb_articles }}</span></button>
+    </div>
     <div v-if="error" class="inline-error">{{ error }}</div>
     <div class="card"><div class="tablewrap"><table>
       <thead><tr><th>Référence</th><th>Désignation</th><th>Marque</th><th>Famille</th><th>Empl.</th><th class="num">Stock</th><th class="num">PV HT</th><th class="num">PV TTC</th><th v-if="voitAchat" class="num">Achat</th></tr></thead>

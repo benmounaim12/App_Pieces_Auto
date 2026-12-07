@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { can, canAny, state } from './store.js';
 import Articles from './pages/Articles.vue';
+import Accueil from './pages/Accueil.vue';
 import Clients from './pages/Clients.vue';
 import Fournisseurs from './pages/Fournisseurs.vue';
 import Stock from './pages/Stock.vue';
@@ -19,7 +20,8 @@ import Inventaire from './pages/Inventaire.vue';
 import TableauDeBord from './pages/TableauDeBord.vue';
 
 export const ROUTES = [
-  { path: '/', name: 'accueil', component: Articles, allowed: () => true },
+  { path: '/', name: 'racine', component: Accueil, allowed: () => true },
+  { path: '/accueil', name: 'accueil', component: Accueil, allowed: () => true },
   { path: '/articles', name: 'articles', component: Articles, allowed: () => can('articles', 'voir') },
   { path: '/stock', name: 'stock', component: Stock, allowed: () => can('stock', 'voir') },
   { path: '/clients', name: 'clients', component: Clients, allowed: () => can('clients', 'voir') },
@@ -41,10 +43,10 @@ export const ROUTES = [
 
 const router = createRouter({ history: createWebHistory(), routes: ROUTES });
 // Page d'accueil selon le rôle : tableau de bord, sinon comptoir, sinon catalogue…
-const ACCUEIL = ['dashboard', 'comptoir', 'articles', 'ventes', 'stock', 'clients', 'reglements', 'achats', 'parametres'];
-export const premierePage = () => ACCUEIL.find((n) => ROUTES.find((r) => r.name === n)?.allowed()) || 'articles';
+// le caissier (comptoir sans ventes) arrive directement au comptoir ; les autres sur l'accueil
+export const premierePage = () => (can('comptoir', 'creer') && !can('ventes', 'voir') ? 'comptoir' : 'accueil');
 router.beforeEach((to) => {
-  if (to.name === 'accueil') return state.me ? { name: premierePage() } : true;
+  if (to.name === 'racine') return state.me ? { name: premierePage() } : true;
   const r = ROUTES.find((x) => x.name === to.name);
   if (state.me && r && !r.allowed()) { const n = premierePage(); return n === to.name ? true : { name: n }; }
   return true;

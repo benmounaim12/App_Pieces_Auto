@@ -1,4 +1,5 @@
 <script setup>
+import Icone from '../components/Icone.vue';
 import { ref, reactive, computed, onMounted } from 'vue';
 import Modal from '../components/Modal.vue';
 import ArticlePicker from '../components/ArticlePicker.vue';
@@ -129,8 +130,8 @@ async function cloturer() {
             <b>À payer</b><span class="mono" style="font-size:30px;color:#FF8A3D">{{ fmt(tot.total_ttc) }}</span></div>
         </div>
         <div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
-          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
-            <button v-for="m in ['especes', 'carte', 'cheque', 'mixte']" :key="m" class="btn" :class="pay.mode === m ? 'amber' : 'ghost'" style="min-height:44px" :aria-pressed="pay.mode === m" @click="pay.mode = m">{{ MODES[m] || 'Mixte' }}</button>
+          <div class="bascules grandes" style="margin:0">
+            <button v-for="m in ['especes', 'carte', 'cheque', 'mixte']" :key="m" type="button" class="bascule" :class="{ on: pay.mode === m }" :aria-pressed="pay.mode === m" @click="pay.mode = m"><Icone :nom="m" :taille="24" />{{ MODES[m] || 'Mixte' }}</button>
           </div>
           <div v-if="pay.mode === 'mixte'" class="field-row"><label for="pc">Part carte</label><input id="pc" v-model="pay.carte" type="number" min="0" step="0.01" style="width:130px"></div>
           <template v-if="pay.mode === 'cheque'">
