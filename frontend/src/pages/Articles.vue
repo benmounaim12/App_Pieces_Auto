@@ -4,7 +4,8 @@ import Modal from '../components/Modal.vue';
 import { api, qs } from '../api.js';
 import { can, refresh, notify, confirmDialog } from '../store.js';
 import { useData } from '../composables.js';
-import { fmt, qte, downloadCSV, parseCSV, CATEGORIES_VEHICULE, TYPES_REF } from '../utils.js';
+import { fmt, qte, downloadCSV, CATEGORIES_VEHICULE, TYPES_REF } from '../utils.js';
+import { lireTableur, preparerLignes } from '../import-tableur.js';
 
 const voitAchat = computed(() => can('prix_achat', 'voir'));
 const f = reactive({ q: '', famille: '', marque: '', alerte: false, inactifs: false });
@@ -62,22 +63,20 @@ async function creerVeh() {
 }
 
 // ---------------------------------------------------------------- Import et export
-const COLONNES = ['reference', 'designation', 'famille', 'marque', 'references_oem', 'prix_achat', 'prix_vente_ht', 'taux_tva', 'stock', 'code_barres', 'emplacement'];
-const importRes = ref(null), importLignes = ref([]);
-function modeleImport() { downloadCSV('modele-import-articles.csv', [COLONNES, ['FH-0100', 'Filtre à huile', 'Filtration', 'Mann-Filter', 'W 712/95; 15208-65F0C', '40', '70', '20', '12', '', 'A3']]); }
+const COLONNES = ['reference', 'designation', 'famille', 'marque', 'references_oem', 'prix_achat_ht', 'prix_achat_ttc', 'prix_vente_ht', 'taux_tva', 'stock', 'code_barres', 'emplacement'];
+const imp = reactive({ fichier: '', lignes: [], colonnes: [], prixAmbigu: false, prixTtc: true, coef: 30, res: null, erreur: '' });
+const sansRef = computed(() => imp.lignes.filter((l) => !l.reference).length);
+function modeleImport() { downloadCSV('modele-import-articles.csv', [COLONNES, ['FH-0100', 'Filtre à huile', 'Filtration', 'Mann-Filter', 'W 712/95; 15208-65F0C', '40', '', '70', '20', '12', '', 'A3']]); }
 async function lireFichier(e) {
   const file = e.target.files[0]; if (!file) return;
-  const rows = parseCSV(await file.text());
-  const entete = rows[0].map((h) => h.trim().toLowerCase());
-  importLignes.value = rows.slice(1).map((r) => Object.fromEntries(entete.map((h, i) => [h, (r[i] || '').trim().replace(/^(\d+),(\d+)$/, '$1.$2')])));
-  importRes.value = null; modal.value = 'import';
-  e.target.value = '';
+  Object.assign(imp, { fichier: file.name, lignes: [], res: null, erreur: '' });
+  try { Object.assign(imp, await lireTableur(file)); } catch (err) { imp.erreur = err.message; }
+  modal.value = 'import'; e.target.value = '';
 }
 async function importer() {
-  importRes.value = await api.post('/articles/import', { lignes: importLignes.value });
+  imp.res = await api.post('/articles/import', { lignes: preparerLignes(imp.lignes, { prixTtc: imp.prixTtc, coef: imp.coef }) });
   refresh();
-  if (!importRes.value.nb_erreurs) return;
-  throw new Error(`${importRes.value.nb_erreurs} ligne(s) refusée(s) : voir le détail ci-dessus.`);
+  if (imp.res.nb_erreurs) throw new Error(`${imp.res.nb_erreurs} ligne(s) refusée(s) : voir le détail ci-dessus.`);
 }
 function exporter() {
   downloadCSV('articles.csv', [['Référence', 'Désignation', 'Famille', 'Marque', 'Emplacement', 'Stock', 'Stock min', 'PV HT', 'TVA %', 'PV TTC', ...(voitAchat.value ? ['Prix achat', 'CMUP'] : [])],
@@ -93,7 +92,7 @@ function exporter() {
       <div>
         <button v-if="can('articles', 'exporter')" class="btn ghost" @click="exporter">Exporter</button>
         <template v-if="can('articles', 'creer')">
-          <label class="btn ghost" style="cursor:pointer">Importer (CSV)<input type="file" accept=".csv,text/csv" style="display:none" @change="lireFichier"></label>
+          <label class="btn ghost" style="cursor:pointer">Importer (Excel ou CSV)<input type="file" accept=".xlsx,.csv,text/csv" style="display:none" @change="lireFichier"></label>
           <button class="btn amber" @click="ouvrir()">+ Nouvel article</button>
         </template>
       </div>
@@ -183,12 +182,27 @@ function exporter() {
       </template>
     </Modal>
 
-    <Modal v-if="modal === 'import'" wide title="Importer des articles" :on-submit="importRes ? null : importer" :hide-submit="!!importRes" submit-label="Importer" @close="modal = null">
-      <p class="sub-note">Fichier CSV (Excel : « Enregistrer sous… CSV »). Colonnes reconnues : {{ COLONNES.join(', ') }}.
-        Une référence déjà connue met à jour l'article ; le stock n'est repris que pour les nouveaux articles. <button type="button" class="link-btn" @click="modeleImport">Télécharger le modèle</button></p>
-      <p><b>{{ importLignes.length }}</b> ligne(s) lue(s).</p>
-      <div v-if="importRes" class="info-box">{{ importRes.crees }} article(s) créé(s), {{ importRes.mis_a_jour }} mis à jour, {{ importRes.nb_erreurs }} erreur(s).
-        <div v-for="e in importRes.erreurs" :key="e.ligne">Ligne {{ e.ligne }} : {{ e.erreur }}</div></div>
+    <Modal v-if="modal === 'import'" wide :title="'Importer des articles — ' + imp.fichier" :on-submit="imp.res || imp.erreur ? null : importer" :hide-submit="!!imp.res || !!imp.erreur" submit-label="Importer" @close="modal = null">
+      <div v-if="imp.erreur" class="inline-error">{{ imp.erreur }}</div>
+      <template v-else>
+        <p class="sub-note">Une référence déjà connue met à jour l'article (désignation, prix d'achat) sans toucher à son prix de vente ni à son stock ; le stock du fichier
+          est repris pour les nouveaux articles. <button type="button" class="link-btn" @click="modeleImport">Modèle de fichier</button></p>
+        <div class="grid2">
+          <div class="field-row"><label>Lignes lues</label><b>{{ imp.lignes.length }}</b><span v-if="sansRef" class="sub-note" style="margin-left:8px;color:var(--red)">{{ sansRef }} sans référence (refusées)</span></div>
+          <div class="field-row"><label>Colonnes reconnues</label><span class="sub-note">{{ imp.colonnes.map((c) => c === 'prix_achat_ambigu' ? 'prix d\'achat' : c).join(', ') }}</span></div>
+          <div v-if="imp.prixAmbigu" class="field-row"><label>Prix d'achat du fichier</label>
+            <select v-model="imp.prixTtc"><option :value="true">TTC (convertis en HT)</option><option :value="false">HT</option></select></div>
+          <div v-if="!imp.colonnes.includes('prix_vente_ht')" class="field-row"><label>Prix de vente</label>
+            achat HT + <input v-model="imp.coef" type="number" min="0" step="1" style="width:70px;margin:0 6px"> %<span class="sub-note" style="margin-left:6px">nouveaux articles</span></div>
+        </div>
+        <div class="tablewrap" style="max-height:260px;overflow:auto"><table>
+          <thead><tr><th>Ligne</th><th>Référence</th><th>Désignation</th><th class="num">Stock</th><th class="num">Achat {{ imp.prixAmbigu ? (imp.prixTtc ? 'TTC' : 'HT') : '' }}</th></tr></thead>
+          <tbody><tr v-for="l in imp.lignes.slice(0, 50)" :key="l.ligne" :style="{ color: l.reference ? '' : 'var(--red)' }"><td>{{ l.ligne }}</td><td class="mono">{{ l.reference || '—' }}</td><td>{{ l.designation }}</td>
+            <td class="num">{{ l.stock }}</td><td class="num mono">{{ l.prix_achat_ambigu ?? l.prix_achat_ttc ?? l.prix_achat }}</td></tr></tbody>
+        </table></div>
+        <div v-if="imp.res" class="info-box" style="margin-top:10px">{{ imp.res.crees }} article(s) créé(s), {{ imp.res.mis_a_jour }} mis à jour, {{ imp.res.nb_erreurs }} erreur(s).
+          <div v-for="e in imp.res.erreurs" :key="e.ligne">Ligne {{ e.ligne }} : {{ e.erreur }}</div></div>
+      </template>
     </Modal>
   </div>
 </template>

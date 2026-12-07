@@ -70,7 +70,7 @@ catalogueRouter.get('/articles', need('articles', 'voir'), wrap(async (req, res)
     p.push(t);
     where.push(`(norm_ref(a.reference) LIKE norm_ref($${p.length}) || '%' OR a.code_barres = $${p.length}
       OR a.designation ILIKE '%' || $${p.length} || '%'
-      OR EXISTS (SELECT 1 FROM article_references r WHERE r.article_id = a.id AND norm_ref(r.reference) LIKE norm_ref($${p.length}) || '%')
+      OR EXISTS (SELECT 1 FROM article_references r WHERE r.article_id = a.id AND (norm_ref(r.reference) LIKE norm_ref($${p.length}) || '%' OR r.marque ILIKE $${p.length}))
       OR EXISTS (SELECT 1 FROM article_compatibilites c JOIN vehicules v ON v.id = c.vehicule_id
                  WHERE c.article_id = a.id AND (v.marque || ' ' || v.modele) ILIKE '%' || $${p.length} || '%'))`);
   }
@@ -192,10 +192,16 @@ catalogueRouter.post('/articles/import', need('articles', 'creer'), wrap(async (
     };
     for (const [i, l] of lignes.entries()) {
       const reference = str(l.reference, 60), designation = str(l.designation, 200);
-      if (!reference || !designation) { erreurs.push({ ligne: i + 2, erreur: 'Référence ou désignation manquante' }); continue; }
-      const pv = money(l.prix_vente_ht ?? 0), pa = voitAchat ? money(l.prix_achat ?? 0) : 0, tva = l.taux_tva === '' || l.taux_tva == null ? 20 : Number(l.taux_tva);
+      if (!reference || !designation) { erreurs.push({ ligne: l.ligne || i + 2, erreur: 'Référence ou désignation manquante' }); continue; }
+      const num = (v) => (v === '' || v == null ? null : money(v));
+      const tva = l.taux_tva === '' || l.taux_tva == null ? 20 : Number(l.taux_tva);
+      // prix d'achat : HT, ou TTC converti en HT ; prix de vente : explicite, ou calculé (appliqué aux seuls nouveaux articles)
+      let pa = num(l.prix_achat);
+      if (pa == null && num(l.prix_achat_ttc) != null) pa = Math.round((num(l.prix_achat_ttc) / (1 + tva / 100)) * 100) / 100;
+      if (!voitAchat) pa = null;
+      const pv = num(l.prix_vente_ht), pvDefaut = num(l.prix_vente_defaut);
       const qte = Number(l.stock || 0);
-      if (!(pv >= 0) || !(pa >= 0) || !(tva >= 0 && tva <= 100) || !(qte >= 0)) { erreurs.push({ ligne: i + 2, erreur: 'Prix, TVA ou stock invalide' }); continue; }
+      if ([pa, pv, pvDefaut].some((x) => x != null && !(x >= 0)) || !(tva >= 0 && tva <= 100) || !(qte >= 0)) { erreurs.push({ ligne: l.ligne || i + 2, erreur: 'Prix, TVA ou stock invalide' }); continue; }
       const famille = await idDe('familles', str(l.famille, 100)), marque = await idDe('marques', str(l.marque, 100));
       await c.query('SAVEPOINT l');
       try {
@@ -203,23 +209,23 @@ catalogueRouter.post('/articles/import', need('articles', 'creer'), wrap(async (
         let id;
         if (ex) {
           id = ex.id;
-          await c.query(`UPDATE articles SET designation=$2, famille_id=COALESCE($3, famille_id), marque_id=COALESCE($4, marque_id), prix_vente_ht=$5, taux_tva=$6,
-            prix_achat=CASE WHEN $7 THEN $8 ELSE prix_achat END, code_barres=COALESCE($9, code_barres), emplacement=COALESCE($10, emplacement) WHERE id=$1`,
-            [id, designation, famille, marque, pv, tva, voitAchat, pa, str(l.code_barres, 50), str(l.emplacement, 50)]);
+          await c.query(`UPDATE articles SET designation=$2, famille_id=COALESCE($3, famille_id), marque_id=COALESCE($4, marque_id), prix_vente_ht=COALESCE($5, prix_vente_ht), taux_tva=$6,
+            prix_achat=COALESCE($7, prix_achat), code_barres=COALESCE($8, code_barres), emplacement=COALESCE($9, emplacement) WHERE id=$1`,
+            [id, designation, famille, marque, pv, tva, pa, str(l.code_barres, 50), str(l.emplacement, 50)]);
           maj++;
         } else {
           id = (await c.query(`INSERT INTO articles (reference, designation, famille_id, marque_id, prix_vente_ht, taux_tva, prix_achat, cmup, code_barres, emplacement)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING id`, [reference, designation, famille, marque, pv, tva, pa, str(l.code_barres, 50), str(l.emplacement, 50)])).rows[0].id;
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING id`, [reference, designation, famille, marque, pv ?? pvDefaut ?? 0, tva, pa ?? 0, str(l.code_barres, 50), str(l.emplacement, 50)])).rows[0].id;
           crees++;
           if (qte > 0 && peutStock)
-            await c.query(`INSERT INTO mouvements_stock (article_id, type, quantite, cout_unitaire, motif, utilisateur_id) VALUES ($1,'initial',$2,$3,'Import',$4)`, [id, qte, pa, req.ctx.id]);
+            await c.query(`INSERT INTO mouvements_stock (article_id, type, quantite, cout_unitaire, motif, utilisateur_id) VALUES ($1,'initial',$2,$3,'Import',$4)`, [id, qte, pa ?? 0, req.ctx.id]);
         }
         for (const oem of String(l.references_oem || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean))
           await c.query(`INSERT INTO article_references (article_id, type, reference) VALUES ($1,'oem',$2) ON CONFLICT DO NOTHING`, [id, oem.slice(0, 60)]);
         await c.query('RELEASE SAVEPOINT l');
       } catch (e) {
         await c.query('ROLLBACK TO SAVEPOINT l');
-        erreurs.push({ ligne: i + 2, erreur: e.code === '23505' ? 'Code-barres déjà utilisé' : 'Ligne refusée' });
+        erreurs.push({ ligne: l.ligne || i + 2, erreur: e.code === '23505' ? 'Code-barres déjà utilisé' : 'Ligne refusée' });
       }
     }
   });

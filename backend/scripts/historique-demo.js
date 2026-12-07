@@ -19,9 +19,10 @@ export async function historiqueDemo(c) {
   const pros = (await c.query(`SELECT * FROM clients WHERE type = 'professionnel' ORDER BY code`)).rows;
   const fournisseur = (await c.query(`SELECT id FROM fournisseurs ORDER BY code LIMIT 1`)).rows[0];
   const arts = (await c.query(`SELECT a.*, s.quantite AS stock FROM articles a JOIN v_stock s ON s.article_id = a.id`)).rows;
-  const parRef = Object.fromEntries(arts.map((a) => [a.reference, a]));
-  const rapides = ['FH-0001', 'FH-0002', 'FG-0001', 'PF-0001', 'MO-0001'].map((x) => parRef[x]);
-  const atelier = [...rapides, parRef['HY-0001'], parRef['FA-0001']];
+  // articles les plus stockés (et vendables) : ventes de comptoir ; un éventail plus large pour les factures d'atelier
+  const vendables = arts.filter((a) => Number(a.prix_vente_ht) > 0 && Number(a.stock) >= 2).sort((x, y) => Number(y.stock) - Number(x.stock));
+  const rapides = vendables.slice(0, 8);
+  const atelier = vendables.slice(0, 24);
 
   const auj = new Date(); auj.setUTCHours(0, 0, 0, 0);
   const debut = new Date(Date.UTC(auj.getUTCFullYear(), auj.getUTCMonth() - 11, 1));
@@ -50,7 +51,7 @@ export async function historiqueDemo(c) {
     }
     for (let i = 0, n = Math.round(entre(5, 8) * elan * jours / 30); i < n; i++) {
       const cl = choix(pros), lignes = [];
-      for (let k = 0, nl = entre(1, 3); k < nl; k++) { const a = choix(atelier); if (lignes.some((l) => l.article_id === a.id)) continue; const q = prendre(a, entre(1, a.reference.startsWith('F') ? 4 : 1)); if (q) lignes.push(ligne(a, q, Number(cl.remise_defaut))); }
+      for (let k = 0, nl = entre(1, 3); k < nl; k++) { const a = choix(atelier); if (lignes.some((l) => l.article_id === a.id)) continue; const q = prendre(a, entre(1, Number(a.stock) >= 10 ? 4 : 1)); if (q) lignes.push(ligne(a, q, Number(cl.remise_defaut))); }
       if (r() < 0.3) lignes.push({ article_id: null, designation: 'Main-d\'œuvre montage', quantite: 1, prix_unitaire_ht: entre(3, 12) * 50, remise_pct: 0, taux_tva: 20, total_ht: 0, cout_unitaire: null });
       lignes.forEach((l) => { if (!l.article_id) l.total_ht = l.prix_unitaire_ht; });
       if (lignes.some((l) => l.article_id)) evts.push({ type: 'facture', date: date(), client: cl, lignes });
