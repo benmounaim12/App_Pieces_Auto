@@ -37,6 +37,10 @@ async function enregistrer() {
 }
 async function action(fn) { busy.value = true; erreur.value = ''; try { await fn(); } catch (e) { erreur.value = e.message; } finally { busy.value = false; } }
 const valider = () => action(async () => { const d = editable.value ? await enregistrer() : doc.value; await api.post(`/achats/${d.id}/valider`, {}); refresh(); await charger(); });
+async function annuler() {
+  if (!(await confirmDialog(`Annuler la commande ${doc.value.numero} ? Son numéro reste attribué (numérotation sans trou) et elle sera marquée « Annulée ».`, 'Annuler la commande'))) return;
+  action(async () => { await api.post(`/achats/${doc.value.id}/annuler`, {}); refresh(); router.push('/achats'); });
+}
 const imprimer = () => window.open(`/api/achats/${doc.value.id}/pdf`, '_blank');
 const transformer = (vers) => action(async () => { const d = await api.post('/achats/transformer', { vers, sources: [doc.value.id] }); refresh(); router.push('/achats/' + d.id); });
 async function supprimer() { if (await confirmDialog('Supprimer ce brouillon ?', 'Supprimer')) action(async () => { await api.del('/achats/' + doc.value.id); refresh(); router.push('/achats'); }); }
@@ -58,6 +62,7 @@ async function supprimer() { if (await confirmDialog('Supprimer ce brouillon ?',
             <button v-for="v in (SUITES[doc.type] || [])" :key="v" class="btn ghost" @click="transformer(v)">→ {{ TYPES_ACHAT[v] }}</button>
           </template>
           <button v-if="doc.type === 'commande_fournisseur' && !nouveau" class="btn ghost" @click="imprimer">Bon de commande (PDF)</button>
+          <button v-if="doc.type === 'commande_fournisseur' && doc.statut === 'valide' && !doc.cibles?.some((c) => c.statut !== 'annule') && can('achats', 'modifier')" class="btn danger" @click="annuler">Annuler la commande</button>
           <router-link v-if="doc.type === 'facture_fournisseur' && doc.reste > 0 && can('reglements', 'creer')" class="btn amber" :to="{ path: '/reglements', query: { vue: 'fournisseurs' } }">Payer</router-link>
         </div>
       </div>

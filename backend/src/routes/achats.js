@@ -95,6 +95,19 @@ achatsRouter.delete('/achats/:id', need('achats', 'supprimer'), wrap(async (req,
   res.json({ ok: true });
 }));
 
+// Annulation d'une commande fournisseur validée (le numéro reste pris : la numérotation ne doit pas avoir de trou)
+achatsRouter.post('/achats/:id/annuler', need('achats', 'modifier'), wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw notFound();
+  const d = (await q('SELECT type, statut, numero FROM documents_achat WHERE id = $1', [req.params.id])).rows[0];
+  if (!d) throw notFound();
+  if (d.type !== 'commande_fournisseur' || d.statut !== 'valide') throw bad('Seule une commande fournisseur validée peut être annulée (un brouillon se supprime).');
+  const suite = (await q(`SELECT 1 FROM documents_achat_liens k JOIN documents_achat c ON c.id = k.cible_id WHERE k.source_id = $1 AND c.statut <> 'annule'`, [req.params.id])).rowCount;
+  if (suite) throw bad('Cette commande a déjà une réception ou une facture : elle ne peut plus être annulée.');
+  await q(`UPDATE documents_achat SET statut = 'annule', notes = concat_ws(E'\n', notes, $2::text) WHERE id = $1`, [req.params.id, str(req.body?.motif, 300) ? 'Annulée : ' + str(req.body.motif, 300) : null]);
+  await journaliser(req.ctx, { action: 'annulation', entite: 'commande_fournisseur', entiteId: req.params.id, libelle: `Commande fournisseur ${d.numero} annulée` });
+  res.json(await detail(req.params.id));
+}));
+
 achatsRouter.post('/achats/transformer', need('achats', 'creer'), wrap(async (req, res) => {
   const { vers } = req.body || {};
   const ids = Array.isArray(req.body?.sources) ? [...new Set(req.body.sources.filter(isUuid))] : [];
