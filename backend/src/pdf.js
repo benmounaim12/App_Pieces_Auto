@@ -131,3 +131,64 @@ export async function pdfVente(d, { prix = false } = {}) {
     content, footer: pied(soc),
   });
 }
+
+// Bon de commande adressé à un fournisseur (prix d'achat HT, TVA, total TTC)
+export async function pdfCommandeFournisseur(d) {
+  const soc = (await q('SELECT * FROM parametres_societe WHERE id = 1')).rows[0];
+  const fo = (await q('SELECT * FROM fournisseurs WHERE id = $1', [d.fournisseur_id])).rows[0];
+  const infos = [`Date : ${jj(d.date)}`];
+  if (d.echeance) infos.push(`Livraison souhaitée : ${jj(d.echeance)}`);
+
+  const body = [[cellH('Référence'), cellH('Désignation'), cellH('Qté', 'right'), cellH('P.U. HT', 'right'), cellH('Rem.', 'right'), cellH('Total HT', 'right')]];
+  for (const l of d.lignes) body.push([
+    { text: l.reference || '', fontSize: 8.5 }, { text: l.designation, fontSize: 8.5 }, { text: nq(l.quantite), alignment: 'right', fontSize: 8.5 },
+    { text: n2(l.prix_unitaire_ht), alignment: 'right', fontSize: 8.5 }, { text: Number(l.remise_pct) ? nq(l.remise_pct) + ' %' : '', alignment: 'right', fontSize: 8.5 },
+    { text: n2(l.total_ht), alignment: 'right', fontSize: 8.5 },
+  ]);
+  const lignesTot = [['Total HT', n2(d.total_ht)], ...d.tva.map((t) => [`TVA ${nq(t.taux)} %`, n2(t.tva)])];
+  const bas = ['Merci de rappeler le numéro de ce bon de commande sur votre bon de livraison et votre facture.'];
+  if (d.notes) bas.push(d.notes);
+
+  const content = [
+    ...entete(soc, 'Bon de commande', d.numero || 'BROUILLON', infos),
+    { columns: [
+      { width: '*', stack: [
+        { text: 'LIVRAISON', fontSize: 7.5, color: ACIER, bold: true },
+        { text: soc.raison_sociale, bold: true },
+        { text: [soc.adresse, soc.ville].filter(Boolean).join(' · ') || '—' },
+        soc.telephone ? { text: 'Tél. ' + soc.telephone } : '',
+      ] },
+      { width: 250, table: { widths: ['*'], body: [[{ stack: [
+        { text: 'FOURNISSEUR', fontSize: 7.5, color: ACIER, bold: true },
+        { text: fo.nom, bold: true, fontSize: 11 },
+        fo.adresse ? { text: fo.adresse } : '',
+        { text: [fo.ville, fo.pays && fo.pays !== 'Maroc' ? fo.pays : null, fo.ice && 'ICE ' + fo.ice].filter(Boolean).join(' · ') },
+        { text: [fo.telephone && 'Tél. ' + fo.telephone, fo.email].filter(Boolean).join(' · ') },
+        { text: `Fournisseur ${fo.code}`, color: ACIER },
+      ], margin: [6, 4, 6, 4] }]] }, layout: { hLineColor: () => TRAIT, vLineColor: () => TRAIT } },
+    ], margin: [0, 0, 0, 14] },
+    { table: { headerRows: 1, widths: [70, '*', 32, 58, 34, 64], body },
+      layout: { hLineWidth: (i) => (i <= 1 ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => TRAIT, paddingTop: () => 4, paddingBottom: () => 4 } },
+    { columns: [
+      { width: '*', text: '' },
+      { width: 210, margin: [0, 12, 0, 0], stack: [
+        { table: { widths: ['*', 'auto'], body: lignesTot.map(([a, b]) => [a, { text: b, alignment: 'right' }]) }, layout: 'noBorders' },
+        { table: { widths: ['*', 'auto'], body: [[{ text: 'Total TTC', bold: true, color: '#FFFFFF', fillColor: GRAPHITE, margin: [4, 4, 0, 4] },
+          { text: `${n2(d.total_ttc)} Dhs`, bold: true, color: '#FF8A3D', fillColor: GRAPHITE, alignment: 'right', margin: [0, 4, 4, 4] }]] }, layout: 'noBorders', margin: [0, 4, 0, 0] },
+      ] },
+    ] },
+    { table: { widths: ['*'], body: [[{ text: ['Arrêté le présent bon de commande à la somme de : ', { text: `${montantEnLettres(d.total_ttc)} TTC.`, bold: true }], fillColor: '#F2F4F7', margin: [6, 6, 6, 6] }]] },
+      layout: 'noBorders', margin: [0, 14, 0, 0] },
+    { columns: [
+      { width: '*', stack: bas.map((t) => ({ text: t, color: ACIER, margin: [0, 0, 0, 3] })) },
+      { width: 170, table: { widths: ['*'], heights: [60], body: [[{ text: 'Cachet et signature', color: ACIER, fontSize: 8, alignment: 'center' }]] },
+        layout: { hLineColor: () => TRAIT, vLineColor: () => TRAIT } },
+    ], margin: [0, 18, 0, 0] },
+  ];
+  return enPdf({
+    pageSize: 'A4', pageMargins: [40, 40, 40, 60], defaultStyle: { font: 'Roboto', fontSize: 9, color: '#161B22' },
+    info: { title: `Bon de commande ${d.numero || 'brouillon'}` },
+    watermark: d.statut === 'brouillon' ? { text: 'BROUILLON', color: '#C2410C', opacity: 0.08, bold: true } : d.statut === 'annule' ? { text: 'ANNULÉ', color: '#B42318', opacity: 0.1, bold: true } : undefined,
+    content, footer: pied(soc),
+  });
+}

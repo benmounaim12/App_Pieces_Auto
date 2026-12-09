@@ -4,6 +4,7 @@ import { wrap, bad, notFound, str, isUuid, isDate, money, round2 } from '../util
 import { need } from '../perms.js';
 import { can } from '../perms.js';
 import { journaliser } from '../audit.js';
+import { pdfCommandeFournisseur } from '../pdf.js';
 import { LIBELLE_TYPE, lireLignes, totaux, enregistrerLignes, ajouterJours } from '../documents.js';
 
 export const achatsRouter = Router();
@@ -36,6 +37,17 @@ async function detail(id) {
   return d;
 }
 achatsRouter.get('/achats/:id', need('achats', 'voir'), wrap(async (req, res) => { if (!isUuid(req.params.id)) throw notFound(); res.json(await detail(req.params.id)); }));
+
+// Bon de commande à envoyer au fournisseur
+achatsRouter.get('/achats/:id/pdf', need('achats', 'voir'), wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw notFound();
+  const d = await detail(req.params.id);
+  if (d.type !== 'commande_fournisseur') throw bad('Seule une commande fournisseur s\'imprime en bon de commande.');
+  const buf = await pdfCommandeFournisseur(d);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${d.numero || 'brouillon-commande'}.pdf"`);
+  res.send(buf);
+}));
 
 async function lireAchat(c, b) {
   if (!isUuid(b.fournisseur_id)) throw bad('Choisis un fournisseur.');

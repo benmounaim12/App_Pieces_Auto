@@ -257,6 +257,8 @@ test('achats : réception avec frais d\'approche, coût moyen, facture et règle
   const cf = await mag.post('/api/achats', { type: 'commande_fournisseur', fournisseur_id: four.id, lignes: [{ article_id: fh1.id, quantite: 20, prix_unitaire_ht: 40 }] });
   assert.equal(cf.status, 201);
   await mag.post(`/api/achats/${cf.body.id}/valider`);
+  const bc = await mag.get(`/api/achats/${cf.body.id}/pdf`);
+  assert.equal(bc.status, 200); assert.ok(String(bc.body).startsWith('%PDF'));
   const br = await mag.post('/api/achats/transformer', { vers: 'reception', sources: [cf.body.id] });
   await mag.put('/api/achats/' + br.body.id, { fournisseur_id: four.id, frais_approche: 80, lignes: br.body.lignes });
   const brv = await mag.post(`/api/achats/${br.body.id}/valider`);
