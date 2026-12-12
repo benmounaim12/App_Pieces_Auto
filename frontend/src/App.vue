@@ -35,6 +35,11 @@ const admin = computed(() => ADMIN.filter(([n]) => visible(n)));
 const actif = (n) => route.name === n || ACTIF[route.name] === n;
 const lien = (n) => (n === 'accueil' ? '/accueil' : ROUTES.find((r) => r.name === n)?.path);
 
+// Compteurs des boutons Location et Atelier : rafraîchis à chaque changement de page et après chaque enregistrement
+const cpt = ref({});
+async function compteurs() { if (!state.me || !(can('location', 'voir') || can('atelier', 'voir'))) return; try { cpt.value = await api.get('/activites/compteurs'); } catch { /* sans gravité */ } }
+watch(() => [state.me, route.fullPath, state.version], compteurs, { immediate: true });
+
 const initials = computed(() => (state.me ? state.me.user.nom.split(/[\s—-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') : ''));
 const dateLabel = (() => { const s = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); })();
 
@@ -72,7 +77,11 @@ function closeMenus(e) { if (!e.target.closest('.user-select-wrap')) userMenu.va
         <button type="submit" aria-label="Rechercher"><Icone nom="fleche" :taille="20" /></button>
       </form>
       <div class="hdr-actions">
-        <router-link v-if="can('comptoir', 'voir')" to="/comptoir" class="hdr-big"><Icone nom="comptoir" :taille="22" />Comptoir</router-link>
+        <router-link v-if="can('comptoir', 'voir')" to="/comptoir" class="hdr-big" :class="{ on: route.name === 'comptoir' }"><Icone nom="comptoir" :taille="22" />Comptoir</router-link>
+        <router-link v-if="can('location', 'voir')" to="/locations" class="hdr-big loc" :class="{ on: actif('locations') }"><Icone nom="locations" :taille="22" />
+          <span class="hdr-big-txt">Location<small v-if="cpt.location">{{ cpt.location.loues }} / {{ cpt.location.engins }} loués<b v-if="cpt.location.retards"> · {{ cpt.location.retards }} en retard</b></small></span></router-link>
+        <router-link v-if="can('atelier', 'voir')" to="/atelier" class="hdr-big ate" :class="{ on: actif('atelier') }"><Icone nom="atelier" :taille="22" />
+          <span class="hdr-big-txt">Atelier<small v-if="cpt.atelier">{{ cpt.atelier.en_cours }} en cours<b v-if="cpt.atelier.a_facturer"> · {{ cpt.atelier.a_facturer }} à facturer</b></small></span></router-link>
         <div class="user-select-wrap">
           <button class="hdr-user" :aria-expanded="userMenu" @click.stop="userMenu = !userMenu">
             <span class="avatar">{{ initials }}</span>

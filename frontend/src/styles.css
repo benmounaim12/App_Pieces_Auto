@@ -467,3 +467,57 @@ button,input,select,textarea{font-family:inherit;}
 /* 12 rubriques depuis l'ajout de la location et de l'atelier : onglets plus serrés sur les écrans moyens */
 @media (max-width:1600px){.nav-tab{padding:13px 10px 11px;gap:6px;font-size:14px;}.nav-tab.icon-only{padding-left:8px;padding-right:8px;}.navbar-in{padding:0 12px;}}
 @media (max-width:1300px){.nav-tab svg{display:none;}.nav-tab.icon-only svg{display:inline;}}
+/* Gros boutons d'activité de l'en-tête : Comptoir (orange), Location (bleu), Atelier (vert) */
+.hdr-big.on{box-shadow:0 0 0 3px #FF8A3D inset;}
+.hdr-big.loc{background:#123B6B;color:#fff;}
+.hdr-big.loc:hover{background:#0C2A4E;}
+.hdr-big.loc.on{box-shadow:0 0 0 3px #7CB4F5 inset;}
+.hdr-big.ate{background:#14532D;color:#fff;}
+.hdr-big.ate:hover{background:#0E3D21;}
+.hdr-big.ate.on{box-shadow:0 0 0 3px #86EFAC inset;}
+.hdr-big-txt{display:flex;flex-direction:column;line-height:1;}
+.hdr-big-txt small{font-family:'Barlow',sans-serif;font-weight:600;font-size:11.5px;letter-spacing:.02em;text-transform:none;opacity:.85;margin-top:3px;}
+.hdr-big-txt small b{color:#FCA5A5;font-weight:700;}
+@media (max-width:1500px){.hdr-search{flex-basis:300px;}.hdr-big{padding:0 16px;font-size:17px;}}
+@media (max-width:1100px){.hdr-big-txt small{display:none;}}
+
+/* Tableau du parc (location) */
+.parc-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-bottom:22px;}
+.engin-carte{background:#fff;border:1px solid var(--hairline);border-left:6px solid #16A34A;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-decoration:none;color:inherit;}
+.engin-carte:hover{box-shadow:0 4px 16px rgba(18,23,30,.08);}
+.engin-carte.loue{border-left-color:#2563EB;}
+.engin-carte.atelier{border-left-color:#D97706;}
+.engin-carte.hors_service{border-left-color:#B42318;opacity:.85;}
+.engin-carte.retard{border-left-color:#DC2626;background:#FFF7F7;}
+.engin-carte .ec-tete{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+.engin-carte .ec-code{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:15px;}
+.engin-carte .ec-des{font-weight:600;font-size:14.5px;}
+.engin-carte .ec-info{font-size:12.5px;color:var(--ink-soft);min-height:32px;}
+.engin-carte .ec-actions{display:flex;gap:6px;margin-top:4px;}
+.legende{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-soft);margin:0 0 10px;}
+.legende i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+
+/* Tableau de l'atelier : colonnes par étape */
+.kanban{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start;}
+@media (max-width:900px){.kanban{grid-template-columns:1fr;}}
+.kanban-col{background:#E6EAEF;border-radius:12px;padding:10px;min-height:120px;}
+.kanban-col h3{font-size:14px;margin:4px 6px 10px;display:flex;justify-content:space-between;align-items:center;}
+.kanban-col h3 .n{background:#fff;border-radius:20px;padding:1px 9px;font-size:12px;}
+.or-carte{background:#fff;border-radius:10px;padding:11px 13px;margin-bottom:9px;border-top:4px solid #94A3B8;cursor:pointer;display:block;text-decoration:none;color:inherit;}
+.or-carte:hover{box-shadow:0 4px 14px rgba(18,23,30,.1);}
+.or-carte.parc{border-top-color:#2563EB;}
+.or-carte.client{border-top-color:#16A34A;}
+.or-carte .oc-tete{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-soft);}
+.or-carte .oc-engin{font-weight:600;font-size:14px;margin:4px 0 2px;}
+.or-carte .oc-pied{display:flex;justify-content:space-between;font-size:12.5px;margin-top:6px;}
+.or-carte.retard .oc-tete b{color:var(--red);}
+.navbar-in{scrollbar-width:none;} .navbar-in::-webkit-scrollbar{display:none;}
+@media (max-width:1400px){
+  .hdr{gap:14px 18px;}
+  .hdr-name{font-size:24px;}
+  .hdr-search{flex:1 1 200px;min-width:200px;}
+  .hdr-big{padding:0 13px;font-size:16px;gap:8px;}
+  .hdr-big-txt small{font-size:10.5px;}
+  .hdr-user-txt{display:none;}
+  .hdr-actions{gap:8px;}
+}

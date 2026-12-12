@@ -1,6 +1,6 @@
 <script setup>
 // Atelier mécanique : ordres de réparation des engins des clients et de notre parc.
-import { ref, watch } from 'vue';
+import { ref, watch, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import Icone from '../components/Icone.vue';
 import { api, qs } from '../api.js';
@@ -12,9 +12,14 @@ const router = useRouter();
 const vue = useQueryParam('vue'), pour = useQueryParam('pour');
 const rq = ref(''), q = ref(''); let t = null;
 watch(rq, (v) => { clearTimeout(t); t = setTimeout(() => { q.value = v; }, 250); });
-const { data: ordres, error } = useData(() => api.get('/ordres' + qs({ q: q.value, pour: pour.value, ...(vue.value === 'actifs' || !vue.value ? { actifs: 1 } : vue.value === 'tous' ? {} : { statut: vue.value }) })));
+const { data: ordres, error } = useData(() => api.get('/ordres' + qs({ q: q.value, pour: pour.value, ...(!vue.value ? { actifs: 1 } : vue.value === 'tous' ? {} : { statut: vue.value }) })));
 watch(() => [vue.value, pour.value, q.value], refresh);
-const ONGLETS = [['', 'À l\'atelier'], ['termine', 'À facturer / à rendre'], ['facture', 'Facturés'], ['tous', 'Tous']];
+const ONGLETS = [['', 'Tableau de l\'atelier'], ['facture', 'Facturés'], ['tous', 'Tous les ordres']];
+const tableau = computed(() => !vue.value);
+const COLONNES = [['ouvert', 'Reçus — à diagnostiquer'], ['en_cours', 'En réparation'], ['termine', 'Terminés — à facturer / à rendre']];
+const colonne = (k) => (ordres.value || []).filter((o) => o.statut === k);
+const aujourdhui = new Date().toISOString().slice(0, 10);
+const jours = (d) => Math.round((new Date(aujourdhui + 'T00:00:00') - new Date(d + 'T00:00:00')) / 86400000);
 </script>
 <template>
   <div class="page active">
@@ -31,7 +36,20 @@ const ONGLETS = [['', 'À l\'atelier'], ['termine', 'À facturer / à rendre'], 
       <select :value="pour || ''" aria-label="Engins" @change="pour = $event.target.value || null"><option value="">Clients et parc</option><option value="client">Engins des clients</option><option value="parc">Notre parc</option></select>
     </div>
     <div v-if="error" class="inline-error">{{ error }}</div>
-    <div class="card"><div class="tablewrap"><table>
+    <div v-if="tableau" class="legende"><span><i style="background:#16A34A"></i>Engin d'un client</span><span><i style="background:#2563EB"></i>Engin de notre parc</span></div>
+    <div v-if="tableau" class="kanban">
+      <section v-for="[k, l] in COLONNES" :key="k" class="kanban-col">
+        <h3>{{ l }} <span class="n">{{ colonne(k).length }}</span></h3>
+        <router-link v-for="o in colonne(k)" :key="o.id" :to="'/atelier/' + o.id" class="or-carte" :class="[o.pour, { retard: o.date_sortie_prevue && o.date_sortie_prevue < aujourdhui && k !== 'termine' }]">
+          <div class="oc-tete"><span class="mono">{{ o.numero }}</span><b v-if="o.date_sortie_prevue && o.date_sortie_prevue < aujourdhui && k !== 'termine'">sortie prévue dépassée</b><span v-else>depuis {{ jours(o.date_entree) }} j</span></div>
+          <div class="oc-engin">{{ o.pour === 'parc' ? `${o.engin_code} — ${o.engin_designation}` : o.vehicule }}</div>
+          <div class="sub-note">{{ o.pour === 'parc' ? 'Notre parc' : o.client_nom }}{{ o.panne ? ' · ' + o.panne : '' }}</div>
+          <div class="oc-pied"><span class="sub-note">{{ o.mecaniciens || '' }}</span><b v-if="o.pour === 'client' && Number(o.total_ht)" class="mono">{{ fmt(o.total_ht) }} HT</b></div>
+        </router-link>
+        <div v-if="!colonne(k).length" class="sub-note" style="padding:8px 6px">Aucun.</div>
+      </section>
+    </div>
+    <div v-else class="card"><div class="tablewrap"><table>
       <thead><tr><th>Ordre</th><th>Entrée</th><th>Engin</th><th>Client</th><th>Panne / motif</th><th>Statut</th><th class="num">Total HT</th></tr></thead>
       <tbody>
         <tr v-for="o in ordres || []" :key="o.id" class="row-click" @click="router.push('/atelier/' + o.id)">

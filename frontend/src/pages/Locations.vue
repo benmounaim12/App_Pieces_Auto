@@ -6,20 +6,26 @@ import Icone from '../components/Icone.vue';
 import { api, qs } from '../api.js';
 import { can, refresh } from '../store.js';
 import { useData, useQueryParam } from '../composables.js';
-import { fmt, fdate, STATUTS_CONTRAT, UNITE_TARIF, CAUTION, pillContrat } from '../utils.js';
+import { fmt, fdate, qte, STATUTS_CONTRAT, STATUTS_ENGIN, UNITE_TARIF, CAUTION, pillContrat, pillEngin } from '../utils.js';
 
 const router = useRouter();
 const vue = useQueryParam('vue');
 const rq = ref(''), q = ref(''); let t = null;
 watch(rq, (v) => { clearTimeout(t); t = setTimeout(() => { q.value = v; }, 250); });
+const tableau = computed(() => !vue.value);
 const filtres = computed(() => ({ en_cours: { statut: 'en_cours' }, brouillon: { statut: 'brouillon' }, clos: { statut: 'clos' }, retard: { retard: 1 }, caution: { caution: 1 } }[vue.value] || {}));
-const { data: contrats, error } = useData(() => api.get('/contrats' + qs({ ...filtres.value, q: q.value })));
+const { data: contrats, error } = useData(() => (tableau.value ? Promise.resolve([]) : api.get('/contrats' + qs({ ...filtres.value, q: q.value }))));
 watch(() => [vue.value, q.value], refresh);
 const { data: engins } = useData(() => (can('parc', 'voir') || can('location', 'voir') ? api.get('/engins') : Promise.resolve([])));
 const dispo = computed(() => (engins.value || []).filter((e) => e.statut === 'disponible').length);
 const loues = computed(() => (engins.value || []).filter((e) => e.statut === 'loue').length);
-const ONGLETS = [['', 'Tous'], ['en_cours', 'En cours'], ['retard', 'En retard'], ['brouillon', 'À sortir'], ['clos', 'Rendus'], ['caution', 'Cautions à rendre']];
+const ONGLETS = [['', 'Tableau du parc'], ['tous', 'Tous les contrats'], ['en_cours', 'En cours'], ['retard', 'En retard'], ['brouillon', 'À sortir'], ['clos', 'Rendus'], ['caution', 'Cautions à rendre']];
 const aujourdhui = new Date().toISOString().slice(0, 10);
+const enRetard = (e) => e.statut === 'loue' && e.date_retour_prevue && e.date_retour_prevue < aujourdhui;
+const ORDRE = { loue: 0, atelier: 1, disponible: 2, hors_service: 3 };
+const parc = computed(() => (engins.value || []).filter((e) => !rq.value || [e.code, e.designation, e.loue_a, e.marque].some((x) => (x || '').toLowerCase().includes(rq.value.toLowerCase())))
+  .sort((a, b) => (enRetard(b) - enRetard(a)) || (ORDRE[a.statut] - ORDRE[b.statut]) || a.code.localeCompare(b.code)));
+const joursRestants = (d) => Math.round((new Date(d + 'T00:00:00') - new Date(aujourdhui + 'T00:00:00')) / 86400000);
 </script>
 <template>
   <div class="page active">
@@ -37,9 +43,34 @@ const aujourdhui = new Date().toISOString().slice(0, 10);
       <div class="kpi"><div class="label">À l'atelier</div><div class="value">{{ (engins || []).filter((e) => e.statut === 'atelier').length }}</div></div>
     </div>
     <div class="bascules no-print" role="tablist"><button v-for="[k, l] in ONGLETS" :key="k" type="button" role="tab" class="bascule" :class="{ on: (vue || '') === k }" @click="vue = k || null">{{ l }}</button></div>
-    <div class="card" style="padding:12px 16px"><input v-model="rq" placeholder="N° de contrat, client, engin, chantier" style="width:100%;padding:9px 12px"></div>
+    <div class="card" style="padding:12px 16px"><input v-model="rq" :placeholder="tableau ? 'Code, engin, marque, client' : 'N° de contrat, client, engin, chantier'" style="width:100%;padding:9px 12px"></div>
     <div v-if="error" class="inline-error">{{ error }}</div>
-    <div class="card"><div class="tablewrap"><table>
+
+    <template v-if="tableau">
+      <div class="legende"><span><i style="background:#16A34A"></i>Disponible</span><span><i style="background:#2563EB"></i>Loué</span><span><i style="background:#DC2626"></i>Retour en retard</span>
+        <span><i style="background:#D97706"></i>À l'atelier</span><span><i style="background:#B42318"></i>Hors service</span></div>
+      <div class="parc-grille">
+        <router-link v-for="e in parc" :key="e.id" :to="e.statut === 'loue' ? '/locations/' + e.contrat_id : '/parc/' + e.id" class="engin-carte" :class="[e.statut, { retard: enRetard(e) }]">
+          <div class="ec-tete"><span class="ec-code">{{ e.code }}</span><span class="pill" :class="enRetard(e) ? 'overdue' : pillEngin[e.statut]">{{ enRetard(e) ? 'En retard' : STATUTS_ENGIN[e.statut] }}</span></div>
+          <div class="ec-des">{{ e.designation }}</div>
+          <div class="ec-info">
+            <template v-if="e.statut === 'loue'"><b>{{ e.loue_a }}</b><br><span class="mono">{{ e.contrat_numero }}</span>
+              <template v-if="e.date_retour_prevue"> · retour {{ fdate(e.date_retour_prevue) }}{{ enRetard(e) ? ` (${-joursRestants(e.date_retour_prevue)} j de retard)` : joursRestants(e.date_retour_prevue) <= 2 ? ` (dans ${joursRestants(e.date_retour_prevue)} j)` : '' }}</template></template>
+            <template v-else-if="e.statut === 'atelier'">Réparation <span class="mono">{{ e.ordre_numero }}</span></template>
+            <template v-else>{{ [e.marque, e.modele].filter(Boolean).join(' ') }} · {{ qte(e.compteur_heures) }} h<br>
+              {{ e.tarif_jour != null ? fmt(e.tarif_jour) + ' / jour' : e.tarif_heure != null ? fmt(e.tarif_heure) + ' / heure' : '' }}</template>
+          </div>
+          <div class="ec-actions">
+            <router-link v-if="e.statut === 'disponible' && can('location', 'creer')" class="btn amber small" :to="{ path: '/locations/nouveau', query: { engin: e.id } }" @click.stop>Louer</router-link>
+            <span v-if="e.statut === 'loue' && can('location', 'valider')" class="btn ghost small">Retour / facturer →</span>
+          </div>
+        </router-link>
+        <router-link v-if="can('parc', 'creer')" to="/parc" class="engin-carte" style="border-left-color:#CBD2DB;align-items:center;justify-content:center;color:var(--ink-soft)">+ Ajouter un engin au parc</router-link>
+      </div>
+      <div v-if="engins && !engins.length" class="empty-state card">Aucun engin dans le parc. Commence par <router-link to="/parc">ajouter les engins</router-link> avec leurs tarifs.</div>
+    </template>
+
+    <div v-else class="card"><div class="tablewrap"><table>
       <thead><tr><th>Contrat</th><th>Engin</th><th>Client / chantier</th><th>Sortie</th><th>Retour</th><th class="num">Tarif HT</th><th>Caution</th><th>Statut</th></tr></thead>
       <tbody>
         <tr v-for="c in contrats || []" :key="c.id" class="row-click" @click="router.push('/locations/' + c.id)">

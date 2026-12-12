@@ -38,3 +38,17 @@ accueilRouter.get('/accueil', wrap(async (req, res) => {
       ORDER BY d.cree_le DESC LIMIT 6`)).rows;
   res.json(out);
 }));
+
+// Compteurs des gros boutons de l'en-tête (Location, Atelier), selon les droits
+accueilRouter.get('/activites/compteurs', wrap(async (req, res) => {
+  const out = {};
+  if (can(req.ctx, 'location', 'voir'))
+    out.location = (await q(`SELECT (SELECT count(*) FROM engins WHERE actif)::int AS engins,
+        (SELECT count(*) FROM contrats_location WHERE statut = 'en_cours')::int AS loues,
+        (SELECT count(*) FROM contrats_location WHERE statut = 'en_cours' AND date_retour_prevue < current_date)::int AS retards,
+        (SELECT count(*) FROM contrats_location WHERE statut = 'brouillon')::int AS a_sortir`)).rows[0];
+  if (can(req.ctx, 'atelier', 'voir'))
+    out.atelier = (await q(`SELECT count(*) FILTER (WHERE statut IN ('ouvert', 'en_cours'))::int AS en_cours,
+        count(*) FILTER (WHERE statut = 'termine' AND pour = 'client')::int AS a_facturer FROM ordres_reparation`)).rows[0];
+  res.json(out);
+}));
