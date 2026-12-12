@@ -36,7 +36,7 @@ services:
 # Il doit exister avant le démarrage : démarrer d'abord la gestion (docker compose -f docker-compose.prod.yml up -d dans ~/gestion).
 networks:
   web:
-    name: veridis_web
+    name: ${WEB_NETWORK:-veridis_web}   # serveur Jalili : WEB_NETWORK=jalili_web dans .env
     external: true
 volumes:
   donnees:
