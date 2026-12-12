@@ -5,7 +5,7 @@ export const fdate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—')
 
 export const MODULES = [
   ['tableau_de_bord', 'Tableau de bord'], ['articles', 'Articles (catalogue)'], ['stock', 'Stock'], ['clients', 'Clients'], ['fournisseurs', 'Fournisseurs'],
-  ['ventes', 'Ventes (devis, commandes, BL, factures, avoirs)'], ['comptoir', 'Comptoir (tickets)'], ['achats', 'Achats'], ['reglements', 'Règlements'],
+  ['ventes', 'Ventes (devis, commandes, BL, factures, avoirs)'], ['comptoir', 'Comptoir (tickets)'], ['achats', 'Achats'], ['reglements', 'Règlements'], ['banque', 'Banque et caisse'],
   ['location', 'Location d\'engins (contrats)'], ['parc', 'Parc d\'engins'], ['atelier', 'Atelier (ordres de réparation)'],
   ['rapports', 'Rapports'], ['prix_achat', 'Prix d\'achat et marges'], ['derogations', 'Dérogations (stock, prix, plafond)'],
   ['journal', "Journal d'activité"], ['parametres', 'Paramètres société'], ['utilisateurs', 'Utilisateurs'], ['roles', 'Rôles et droits'],

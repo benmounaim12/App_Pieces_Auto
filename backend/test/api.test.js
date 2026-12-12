@@ -457,3 +457,36 @@ test('facture d\'atelier : une pièce ajoutée directement sur la facture sort d
   assert.equal((await g.post(`/api/ventes/${d.id}/valider`, {})).status, 200);
   assert.equal((await art(g, 'FH-0001')).stock, s0 - 3);
 });
+
+test('banque : virement client sur le compte, chèque remis puis impayé, frais, virement vers la caisse, rapprochement', async () => {
+  const g = await login('gerant@exemple.ma'), com = await login('commercial@exemple.ma');
+  assert.equal((await com.get('/api/banque/comptes')).status, 403);
+  const bq = (await g.post('/api/banque/comptes', { nom: 'BMCE — compte courant', banque: 'BMCE', solde_initial: 100000, date_solde_initial: '2026-01-01', principal: true })).body;
+  const caisse = (await g.post('/api/banque/comptes', { type: 'caisse', nom: 'Caisse magasin', solde_initial: 0, date_solde_initial: '2026-01-01' })).body;
+  assert.equal(bq.solde, 100000);
+  const client = (await g.get('/api/clients')).body.find((c) => c.type !== 'comptoir');
+  // virement reçu : crédité tout de suite
+  const v = await g.post('/api/reglements', { sens: 'client', client_id: client.id, mode: 'virement', montant: 1200, compte_id: bq.id, reference: 'VIR-88' });
+  assert.equal(v.status, 201); assert.equal(v.body.compte_nom, 'BMCE — compte courant');
+  // chèque : en portefeuille, rien en banque ; remis : crédité ; impayé : débité en retour
+  const ch = (await g.post('/api/reglements', { sens: 'client', client_id: client.id, mode: 'cheque', montant: 500, reference: '7781', compte_id: bq.id })).body;
+  let c1 = (await g.get('/api/banque/comptes')).body.find((c) => c.id === bq.id);
+  assert.equal(c1.solde, 101200);
+  await g.post(`/api/reglements/${ch.id}/statut`, { statut: 'encaisse', compte_id: bq.id });
+  assert.equal((await g.get('/api/banque/comptes')).body.find((c) => c.id === bq.id).solde, 101700);
+  await g.post(`/api/reglements/${ch.id}/statut`, { statut: 'impaye' });
+  const ops = (await g.get(`/api/banque/operations?compte=${bq.id}`)).body;
+  assert.ok(ops.operations.some((o) => o.nature === 'impaye' && o.sens === 'debit' && o.montant === 500));
+  assert.equal(ops.cloture, 101200);
+  // frais de tenue de compte, virement vers la caisse
+  await g.post('/api/banque/operations', { compte_id: bq.id, nature: 'frais_bancaires', montant: 60, date_operation: '2026-11-30' });
+  await g.post('/api/banque/operations', { compte_id: bq.id, nature: 'virement_interne', compte_destination_id: caisse.id, montant: 2000, date_operation: '2026-12-01' });
+  const cs = (await g.get('/api/banque/comptes')).body;
+  assert.equal(cs.find((c) => c.id === bq.id).solde, 101200 - 60 - 2000);
+  assert.equal(cs.find((c) => c.id === caisse.id).solde, 2000);
+  // rapprochement : le virement client rapproché ne peut plus être supprimé
+  const opV = (await g.get(`/api/banque/operations?compte=${bq.id}`)).body.operations.find((o) => o.reglement_id === v.body.id);
+  assert.equal((await g.post('/api/banque/rapprocher', { ids: [opV.id], releve: 'Relevé 11' })).status, 200);
+  assert.equal((await g.del('/api/reglements/' + v.body.id)).status, 400);
+  assert.equal((await g.get('/api/banque/comptes')).body.find((c) => c.id === bq.id).solde_rapproche, 101200);
+});

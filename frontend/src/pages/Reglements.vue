@@ -21,10 +21,15 @@ onMounted(async () => {
 });
 
 const modal = ref(false);
-const r = reactive({ sens: 'client', tiers: '', date: today(), mode: 'cheque', montant: '', reference: '', banque: '', echeance: '', notes: '' });
+const r = reactive({ sens: 'client', tiers: '', date: today(), mode: 'cheque', montant: '', reference: '', banque: '', echeance: '', notes: '', compte_id: null });
+// Comptes bancaires et caisse : le règlement encaissé y est passé automatiquement
+const comptes = ref([]);
+onMounted(async () => { comptes.value = await api.get('/banque/comptes/choix').catch(() => []); });
+const compteDefaut = (mode) => (mode === 'especes' ? comptes.value.find((c) => c.type === 'caisse') : comptes.value.find((c) => c.principal) || comptes.value.find((c) => c.type === 'banque'))?.id || null;
+watch(() => r.mode, (m) => { r.compte_id = compteDefaut(m); });
 const ouvertes = ref([]), imput = reactive({});
 const tiersListe = computed(() => (r.sens === 'client' ? clients.value.filter((c) => c.type !== 'comptoir') : fournisseurs.value));
-function ouvrir(s, tiers = '') { Object.assign(r, { sens: s, tiers, date: today(), mode: s === 'client' ? 'cheque' : 'virement', montant: '', reference: '', banque: '', echeance: '', notes: '' }); modal.value = true; }
+function ouvrir(s, tiers = '') { const mode = s === 'client' ? 'cheque' : 'virement'; Object.assign(r, { sens: s, tiers, date: today(), mode, montant: '', reference: '', banque: '', echeance: '', notes: '', compte_id: compteDefaut(mode) }); modal.value = true; }
 watch(() => [r.tiers, r.sens, modal.value], async () => {
   Object.keys(imput).forEach((k) => delete imput[k]); ouvertes.value = [];
   if (!modal.value || !r.tiers) return;
@@ -39,14 +44,18 @@ watch(() => [r.montant, ouvertes.value], () => {
 const totalImpute = computed(() => Object.values(imput).reduce((s, v) => s + (Number(v) || 0), 0));
 async function enregistrer() {
   await api.post('/reglements', { sens: r.sens, [r.sens === 'client' ? 'client_id' : 'fournisseur_id']: r.tiers, date: r.date, mode: r.mode, montant: r.montant,
-    reference: r.reference, banque: r.banque, echeance: r.echeance || null, notes: r.notes,
+    reference: r.reference, banque: r.banque, echeance: r.echeance || null, notes: r.notes, compte_id: r.compte_id,
     imputations: ouvertes.value.map((f) => ({ document_id: f.id, montant: imput[f.id] })).filter((i) => Number(i.montant) > 0) });
   refresh();
 }
 async function statut(x, s) {
   if (s === 'impaye' && !(await confirmDialog(`Marquer ${MODES[x.mode]} ${x.reference || ''} de ${x.tiers_nom} (${fmt(x.montant)} Dhs) comme impayé ? Les factures payées redeviennent dues.`, 'Marquer impayé'))) return;
+  if (s === 'encaisse' && comptes.value.length) { remise.value = { x, compte_id: compteDefaut(x.mode), date: today() }; return; }
   try { await api.post(`/reglements/${x.id}/statut`, { statut: s }); refresh(); } catch (e) { notify(e.message); }
 }
+// Chèque ou LCN encaissé : sur quel compte ?
+const remise = ref(null);
+async function confirmerRemise() { await api.post(`/reglements/${remise.value.x.id}/statut`, { statut: 'encaisse', compte_id: remise.value.compte_id, date: remise.value.date }); refresh(); }
 async function supprimer(x) {
   if (!(await confirmDialog(`Supprimer ce règlement de ${fmt(x.montant)} Dhs ?`, 'Supprimer'))) return;
   try { await api.del('/reglements/' + x.id); refresh(); } catch (e) { notify(e.message); }
@@ -73,7 +82,7 @@ const exporter = () => downloadCSV('reglements.csv', [['Date', 'Tiers', 'Mode', 
       <thead><tr><th>Date</th><th>{{ sens === 'client' ? 'Client' : 'Fournisseur' }}</th><th>Mode</th><th>Référence</th><th>Échéance</th><th>Factures</th><th class="num">Montant</th><th>Statut</th><th></th></tr></thead>
       <tbody>
         <tr v-for="x in regs || []" :key="x.id">
-          <td>{{ fdate(x.date) }}</td><td><b>{{ x.tiers_nom }}</b></td><td>{{ MODES[x.mode] }}</td><td class="mono">{{ x.reference }} <span class="sub-note">{{ x.banque }}</span></td>
+          <td>{{ fdate(x.date) }}</td><td><b>{{ x.tiers_nom }}</b></td><td>{{ MODES[x.mode] }}</td><td class="mono">{{ x.reference }} <span class="sub-note">{{ x.banque }}</span><div v-if="x.compte_nom" class="sub-note">→ {{ x.compte_nom }}</div></td>
           <td :style="{ color: x.statut === 'en_portefeuille' && x.echeance && x.echeance <= today() ? 'var(--red)' : '' }">{{ fdate(x.echeance) }}</td>
           <td class="mono" style="font-size:12px">{{ x.documents || (x.impute < x.montant ? 'acompte' : '') }}</td>
           <td class="num mono"><b>{{ fmt(x.montant) }}</b></td>
@@ -92,6 +101,11 @@ const exporter = () => downloadCSV('reglements.csv', [['Date', 'Tiers', 'Mode', 
       </tbody>
     </table></div></div>
 
+    <Modal v-if="remise" title="Chèque ou LCN encaissé" submit-label="Encaissé" :on-submit="confirmerRemise" @close="remise = null">
+      <p>{{ MODES[remise.x.mode] }} {{ remise.x.reference }} de {{ remise.x.tiers_nom }} — <b>{{ fmt(remise.x.montant) }} Dhs</b></p>
+      <div class="field-row"><label>Date</label><input v-model="remise.date" type="date" required></div>
+      <div class="field-row"><label>Compte</label><select v-model="remise.compte_id"><option :value="null">— Ne pas passer en banque —</option><option v-for="c in comptes" :key="c.id" :value="c.id">{{ c.nom }}</option></select></div>
+    </Modal>
     <Modal v-if="modal" wide :title="r.sens === 'client' ? 'Encaissement client' : 'Paiement fournisseur'" :on-submit="enregistrer" @close="modal = false">
       <div class="grid2">
         <div class="field-row"><label>{{ r.sens === 'client' ? 'Client' : 'Fournisseur' }}</label><select v-model="r.tiers" required><option value="">— Choisir —</option><option v-for="t in tiersListe" :key="t.id" :value="t.id">{{ t.nom }} · solde {{ fmt(t.solde) }}</option></select></div>
@@ -103,6 +117,9 @@ const exporter = () => downloadCSV('reglements.csv', [['Date', 'Tiers', 'Mode', 
           <div class="field-row"><label>Banque</label><input v-model="r.banque"></div>
         </template>
         <div v-if="['cheque', 'lcn'].includes(r.mode)" class="field-row"><label>Échéance</label><input v-model="r.echeance" type="date" :required="r.mode === 'lcn'"></div>
+        <div v-if="comptes.length" class="field-row"><label>{{ ['cheque', 'lcn'].includes(r.mode) && r.sens === 'client' ? 'Compte de remise' : 'Compte' }}</label>
+          <select v-model="r.compte_id"><option :value="null">— Ne pas passer en banque —</option><option v-for="c in comptes" :key="c.id" :value="c.id">{{ c.nom }}</option></select>
+          <span v-if="['cheque', 'lcn'].includes(r.mode) && r.sens === 'client'" class="sub-note" style="margin-left:8px">passé en banque à l'encaissement</span></div>
       </div>
       <h3 style="font-size:14px;margin:14px 0 6px">Imputation sur les factures</h3>
       <table v-if="ouvertes.length"><thead><tr><th>Facture</th><th>Date</th><th>Échéance</th><th class="num">Reste</th><th class="num">Imputé</th></tr></thead>

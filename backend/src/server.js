@@ -18,6 +18,7 @@ import { achatsRouter } from './routes/achats.js';
 import { accueilRouter } from './routes/accueil.js';
 import { locationRouter } from './routes/location.js';
 import { atelierRouter } from './routes/atelier.js';
+import { banqueRouter } from './routes/banque.js';
 
 export function createApp() {
   const app = express();
@@ -39,7 +40,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRouter);
   app.use('/api', requireAuth);
-  app.use('/api', adminRouter, catalogueRouter, stockRouter, tiersRouter, ventesRouter, comptoirRouter, reglementsRouter, achatsRouter, accueilRouter, locationRouter, atelierRouter);
+  app.use('/api', adminRouter, catalogueRouter, stockRouter, tiersRouter, ventesRouter, comptoirRouter, reglementsRouter, achatsRouter, accueilRouter, locationRouter, atelierRouter, banqueRouter);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Route inconnue.')));
 
   // Interface Vue compilée (dossier public/), avec repli sur index.html

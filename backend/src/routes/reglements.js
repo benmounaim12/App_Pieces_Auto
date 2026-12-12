@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { passerEnBanque, retirerDeBanque } from './banque.js';
 import { q, tx } from '../db.js';
 import { wrap, bad, notFound, str, isUuid, isDate, money, round2 } from '../util.js';
 import { need, needAny } from '../perms.js';
@@ -8,11 +9,11 @@ export const reglementsRouter = Router();
 const MODES = ['especes', 'cheque', 'lcn', 'virement', 'carte'];
 const LIB = { especes: 'Espèces', cheque: 'Chèque', lcn: 'LCN', virement: 'Virement', carte: 'Carte' };
 
-const RSEL = `SELECT r.*, COALESCE(c.nom, f.nom) AS tiers_nom, COALESCE(c.code, f.code) AS tiers_code, u.trigramme,
+const RSEL = `SELECT r.*, COALESCE(c.nom, f.nom) AS tiers_nom, COALESCE(c.code, f.code) AS tiers_code, u.trigramme, cb.nom AS compte_nom,
    COALESCE((SELECT sum(i.montant) FROM imputations i WHERE i.reglement_id = r.id), 0) AS impute,
    (SELECT string_agg(COALESCE(dv.numero, da.numero_fournisseur, da.numero), ', ') FROM imputations i
       LEFT JOIN documents_vente dv ON dv.id = i.document_vente_id LEFT JOIN documents_achat da ON da.id = i.document_achat_id WHERE i.reglement_id = r.id) AS documents
- FROM reglements r LEFT JOIN clients c ON c.id = r.client_id LEFT JOIN fournisseurs f ON f.id = r.fournisseur_id LEFT JOIN utilisateurs u ON u.id = r.cree_par`;
+ FROM reglements r LEFT JOIN clients c ON c.id = r.client_id LEFT JOIN fournisseurs f ON f.id = r.fournisseur_id LEFT JOIN utilisateurs u ON u.id = r.cree_par LEFT JOIN comptes_bancaires cb ON cb.id = r.compte_id`;
 
 reglementsRouter.get('/reglements', need('reglements', 'voir'), wrap(async (req, res) => {
   const p = [], w = [];
@@ -74,6 +75,8 @@ reglementsRouter.post('/reglements', need('reglements', 'creer'), wrap(async (re
       [sens, sens === 'client' ? tiersId : null, sens === 'fournisseur' ? tiersId : null, date, b.mode, montant, str(b.reference, 60), str(b.banque, 60), echeance, statut, str(b.notes, 500), req.ctx.id])).rows[0];
     for (const i of imputs)
       await c.query(`INSERT INTO imputations (reglement_id, ${sens === 'client' ? 'document_vente_id' : 'document_achat_id'}, montant) VALUES ($1,$2,$3)`, [reg.id, i.id, i.montant]);
+    // virement, carte, espèces : sur le compte (ou la caisse) choisi tout de suite ; chèque et LCN : à leur encaissement
+    if (statut === 'encaisse' && b.compte_id) await passerEnBanque(c, reg.id, b.compte_id, req.ctx);
     return reg;
   });
   const row = (await q(`${RSEL} WHERE r.id = $1`, [r.id])).rows[0];
@@ -87,7 +90,12 @@ reglementsRouter.post('/reglements/:id/statut', need('reglements', 'modifier'), 
   if (!['en_portefeuille', 'encaisse', 'impaye'].includes(statut)) throw bad('Statut invalide.');
   const r = (await q(`${RSEL} WHERE r.id = $1`, [req.params.id])).rows[0];
   if (!r) throw notFound();
-  await q('UPDATE reglements SET statut = $2 WHERE id = $1', [r.id, statut]);
+  await tx(async (c) => {
+    await c.query('UPDATE reglements SET statut = $2 WHERE id = $1', [r.id, statut]);
+    if (statut === 'encaisse' && req.body.compte_id) await passerEnBanque(c, r.id, req.body.compte_id, req.ctx, isDate(req.body.date) ? req.body.date : new Date().toISOString().slice(0, 10));
+    if (statut === 'impaye') await retirerDeBanque(c, r.id, { impaye: true, ctx: req.ctx });
+    if (statut === 'en_portefeuille') await retirerDeBanque(c, r.id, { ctx: req.ctx });
+  });
   await journaliser(req.ctx, { action: 'reglement', entite: 'reglement', entiteId: r.id, libelle: `${LIB[r.mode]} ${r.reference || ''} de ${r.tiers_nom} (${Number(r.montant).toFixed(2)} Dhs) : ${statut.replace('_', ' ')}` });
   res.json((await q(`${RSEL} WHERE r.id = $1`, [r.id])).rows[0]);
 }));
@@ -97,7 +105,9 @@ reglementsRouter.delete('/reglements/:id', need('reglements', 'supprimer'), wrap
   if (!r) throw notFound();
   const ticket = (await q(`SELECT 1 FROM imputations i JOIN documents_vente d ON d.id = i.document_vente_id WHERE i.reglement_id = $1 AND d.type = 'ticket'`, [r.id])).rowCount;
   if (ticket) throw bad('Ce règlement est l\'encaissement d\'un ticket : il ne se supprime pas.');
-  await q('DELETE FROM reglements WHERE id = $1', [r.id]);
+  if ((await q('SELECT 1 FROM operations_bancaires WHERE reglement_id = $1 AND rapproche AND NOT annulee', [r.id])).rowCount)
+    throw bad('Ce règlement est déjà rapproché avec le relevé de la banque : il ne se supprime plus (passe-le en impayé si besoin).');
+  await tx(async (c) => { await retirerDeBanque(c, r.id, { ctx: req.ctx }); await c.query('DELETE FROM reglements WHERE id = $1', [r.id]); });
   await journaliser(req.ctx, { action: 'suppression', entite: 'reglement', entiteId: r.id, libelle: `Suppression du règlement ${LIB[r.mode]} ${Number(r.montant).toFixed(2)} Dhs de ${r.tiers_nom}` });
   res.json({ ok: true });
 }));

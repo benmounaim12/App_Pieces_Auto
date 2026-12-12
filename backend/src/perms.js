@@ -2,7 +2,7 @@ import { q } from './db.js';
 import { forbidden } from './util.js';
 
 export const MODULES = ['tableau_de_bord', 'articles', 'stock', 'clients', 'fournisseurs', 'ventes', 'comptoir', 'achats', 'reglements',
-  'location', 'atelier', 'parc', 'rapports', 'prix_achat', 'derogations', 'journal', 'parametres', 'utilisateurs', 'roles'];
+  'location', 'atelier', 'parc', 'banque', 'rapports', 'prix_achat', 'derogations', 'journal', 'parametres', 'utilisateurs', 'roles'];
 export const ACTIONS = ['voir', 'creer', 'modifier', 'valider', 'supprimer', 'exporter'];
 
 // Charge l'utilisateur, son rôle et ses droits à chaque requête :
