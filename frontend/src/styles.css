@@ -458,3 +458,12 @@ table th{font-family:'Barlow Condensed',sans-serif;font-size:12.5px;letter-spaci
 @media print{.strip,.hdr,.navbar{display:none!important;} .content{padding:0;} body{background:#fff;}}
 
 button,input,select,textarea{font-family:inherit;}
+.pill.info{background:#E0ECFB;color:#1D4E89;}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:13.5px}
+.kv > span:nth-child(odd){color:var(--ink-soft)}
+.statut-ligne{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px}
+@media (max-width:900px){.grid3{grid-template-columns:1fr}}
+/* 12 rubriques depuis l'ajout de la location et de l'atelier : onglets plus serrés sur les écrans moyens */
+@media (max-width:1600px){.nav-tab{padding:13px 10px 11px;gap:6px;font-size:14px;}.nav-tab.icon-only{padding-left:8px;padding-right:8px;}.navbar-in{padding:0 12px;}}
+@media (max-width:1300px){.nav-tab svg{display:none;}.nav-tab.icon-only svg{display:inline;}}

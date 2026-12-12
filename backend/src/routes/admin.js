@@ -171,10 +171,13 @@ adminRouter.put('/parametres', need('parametres', 'modifier'), wrap(async (req, 
   const tva = Number(b.tva_defaut ?? 20), validite = Number(b.validite_devis_j ?? 15);
   if (!(tva >= 0 && tva <= 100)) throw bad('Taux de TVA invalide.');
   if (!(Number.isInteger(validite) && validite > 0 && validite <= 365)) throw bad('Durée de validité des devis invalide.');
+  const taux = Number(b.taux_horaire_atelier ?? 0), coutH = Number(b.cout_horaire_atelier ?? 0);
+  if (!(taux >= 0) || !(coutH >= 0)) throw bad('Taux horaire de l\'atelier invalide.');
   const cols = Object.keys(PARAMS);
   await q(`UPDATE parametres_societe SET ${cols.map((k, i) => `${k} = $${i + 1}`).join(', ')},
-           tva_defaut = $${cols.length + 1}, vente_sans_stock = $${cols.length + 2}, validite_devis_j = $${cols.length + 3} WHERE id = 1`,
-    [...cols.map((k) => str(b[k], PARAMS[k])), tva, !!b.vente_sans_stock, validite]);
+           tva_defaut = $${cols.length + 1}, vente_sans_stock = $${cols.length + 2}, validite_devis_j = $${cols.length + 3},
+           taux_horaire_atelier = $${cols.length + 4}, cout_horaire_atelier = $${cols.length + 5} WHERE id = 1`,
+    [...cols.map((k) => str(b[k], PARAMS[k])), tva, !!b.vente_sans_stock, validite, taux, coutH]);
   await journaliser(req.ctx, { action: 'modification', entite: 'parametres', libelle: 'Paramètres de la société modifiés' });
   res.json((await q('SELECT * FROM parametres_societe WHERE id = 1')).rows[0]);
 }));

@@ -25,6 +25,10 @@ async function enregistrer() {
         <div class="field-row"><label>TVA par défaut %</label><input v-model="p.tva_defaut" type="number" step="0.01" style="width:90px" :disabled="!can('parametres', 'modifier')"></div>
         <div class="field-row"><label>Validité des devis (j)</label><input v-model="p.validite_devis_j" type="number" style="width:90px" :disabled="!can('parametres', 'modifier')"></div>
       </div>
+      <div class="grid2">
+        <div class="field-row"><label>Atelier : taux horaire HT</label><input v-model="p.taux_horaire_atelier" type="number" min="0" step="0.01" style="width:110px" :disabled="!can('parametres', 'modifier')"><span class="sub-note" style="margin-left:8px">facturé au client</span></div>
+        <div v-if="can('prix_achat', 'voir')" class="field-row"><label>Atelier : coût horaire</label><input v-model="p.cout_horaire_atelier" type="number" min="0" step="0.01" style="width:110px" :disabled="!can('parametres', 'modifier')"><span class="sub-note" style="margin-left:8px">coût interne (salaires)</span></div>
+      </div>
       <div class="field-row" style="border-bottom:none"><label>Vente sans stock</label><input type="checkbox" v-model="p.vente_sans_stock" :disabled="!can('parametres', 'modifier')">
         <span class="sub-note" style="margin-left:8px">Autoriser une livraison au-delà du stock (réservé aux rôles ayant le droit « Dérogations »).</span></div>
     </div>

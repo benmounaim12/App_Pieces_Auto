@@ -63,12 +63,16 @@ export async function pdfVente(d, { prix = false } = {}) {
   const montrerPrix = d.type === 'bl' ? prix : true;     // le BL sort sans prix, sauf demande
   const titre = LIBELLE_TYPE[d.type];
   const infos = [`Date : ${jj(d.date)}`];
+  if (d.activite === 'location') infos.unshift('Location d\'engins');
+  if (d.activite === 'atelier') infos.unshift('Atelier mécanique');
   if (d.echeance) infos.push(`${d.type === 'devis' ? 'Valable jusqu\'au' : 'Échéance'} : ${jj(d.echeance)}`);
 
   const refs = [];
   if (d.sources?.length) refs.push(`${d.type === 'facture' ? 'Livraisons' : 'Origine'} : ${d.sources.map((s) => s.numero).join(', ')}`);
   if (d.type === 'avoir' && d.origine_numero) refs.push(`Facture d'origine : ${d.origine_numero}`);
-  if (d.reference_client) refs.push(`Votre référence : ${d.reference_client}`);
+  if (d.contrat) refs.push(`Contrat de location ${d.contrat.numero} — ${d.contrat.engin} (${d.contrat.engin_code})`);
+  if (d.ordre) refs.push(`Ordre de réparation ${d.ordre.numero}${d.ordre.vehicule ? ' — ' + d.ordre.vehicule : ''}${d.ordre.immatriculation ? ' · ' + d.ordre.immatriculation : ''}`);
+  if (d.reference_client && !d.contrat && !d.ordre) refs.push(`Votre référence : ${d.reference_client}`);
   if (d.motif) refs.push(`Motif : ${d.motif}`);
 
   const body = [[cellH('Référence'), cellH('Désignation'), cellH('Qté', 'right'),
@@ -191,4 +195,118 @@ export async function pdfCommandeFournisseur(d) {
     watermark: d.statut === 'brouillon' ? { text: 'BROUILLON', color: '#C2410C', opacity: 0.08, bold: true } : d.statut === 'annule' ? { text: 'ANNULÉ', color: '#B42318', opacity: 0.1, bold: true } : undefined,
     content, footer: pied(soc),
   });
+}
+
+// ---------------------------------------------------------------- Location et atelier
+const blocTiers = (titre, lignes) => ({ table: { widths: ['*'], body: [[{ stack: [
+  { text: titre, fontSize: 7.5, color: ACIER, bold: true }, ...lignes.filter(Boolean)], margin: [6, 4, 6, 4] }]] },
+  layout: { hLineColor: () => TRAIT, vLineColor: () => TRAIT } });
+const tableau = (rows, widths) => ({ table: { widths, body: rows }, layout: { hLineWidth: (i) => (i === 0 ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => TRAIT, paddingTop: () => 4, paddingBottom: () => 4 } });
+const kv = (a, b) => [{ text: a, color: ACIER }, { text: b == null || b === '' ? '—' : String(b) }];
+const signatures = (gauche, droite) => ({ columns: [
+  { width: '*', table: { widths: ['*'], heights: [70], body: [[{ text: gauche, color: ACIER, fontSize: 8, alignment: 'center' }]] }, layout: { hLineColor: () => TRAIT, vLineColor: () => TRAIT } },
+  { width: 20, text: '' },
+  { width: '*', table: { widths: ['*'], heights: [70], body: [[{ text: droite, color: ACIER, fontSize: 8, alignment: 'center' }]] }, layout: { hLineColor: () => TRAIT, vLineColor: () => TRAIT } },
+], margin: [0, 18, 0, 0] });
+const docDef = (soc, titre, numero, statut, content) => ({
+  pageSize: 'A4', pageMargins: [40, 40, 40, 60], defaultStyle: { font: 'Roboto', fontSize: 9, color: '#161B22' },
+  info: { title: `${titre} ${numero || 'brouillon'}` },
+  watermark: statut === 'brouillon' ? { text: 'BROUILLON', color: '#C2410C', opacity: 0.08, bold: true } : statut === 'annule' ? { text: 'ANNULÉ', color: '#B42318', opacity: 0.1, bold: true } : undefined,
+  content, footer: pied(soc),
+});
+const UNITE = { jour: 'par jour', mois: 'par mois', heure: 'par heure (compteur)' };
+const MODES_P = { especes: 'espèces', cheque: 'chèque', lcn: 'LCN', virement: 'virement', carte: 'carte' };
+
+// Contrat de location : à signer à la sortie de l'engin, avec l'état et le compteur
+export async function pdfContrat(c) {
+  const soc = (await q('SELECT * FROM parametres_societe WHERE id = 1')).rows[0];
+  const infos = [`Sortie : ${jj(c.date_sortie)}`];
+  if (c.date_retour_prevue) infos.push(`Retour prévu : ${jj(c.date_retour_prevue)}`);
+  if (c.date_retour) infos.push(`Rendu le : ${jj(c.date_retour)}`);
+  const conditions = [
+    ['Tarif', `${n2(c.prix_unitaire)} Dhs HT ${UNITE[c.mode_tarif]}${c.mode_tarif === 'heure' && c.minimum_heures_jour ? `, minimum ${nq(c.minimum_heures_jour)} h par jour` : ''}`],
+    ['Opérateur / chauffeur', c.avec_operateur ? `Oui — ${n2(c.prix_operateur_jour)} Dhs HT par jour` : 'Non (engin loué sans opérateur)'],
+    ['Transport', Number(c.transport_ht) ? `${n2(c.transport_ht)} Dhs HT (aller et retour)` : 'À la charge du client'],
+    ['TVA', `${nq(c.taux_tva)} %`],
+    ['Carburant', 'À la charge du client ; le gasoil manquant au retour est refacturé'],
+    ['Caution', Number(c.caution_montant) ? `${n2(c.caution_montant)} Dhs par ${MODES_P[c.caution_mode] || '—'}${c.caution_reference ? ' n° ' + c.caution_reference : ''} — restituée au retour de l'engin en bon état et après règlement` : 'Aucune'],
+  ];
+  const content = [
+    ...entete(soc, 'Contrat de location', c.numero || 'BROUILLON', infos),
+    { columns: [
+      { width: '*', ...blocTiers('ENGIN LOUÉ', [
+        { text: `${c.engin_designation} (${c.engin_code})`, bold: true, fontSize: 11 },
+        { text: [c.engin_marque, c.engin_modele].filter(Boolean).join(' ') },
+        { text: [c.engin_immatriculation && 'Immat. ' + c.engin_immatriculation, c.engin_numero_serie && 'N° série ' + c.engin_numero_serie].filter(Boolean).join(' · ') },
+      ]) },
+      { width: 14, text: '' },
+      { width: '*', ...blocTiers('LOCATAIRE', [
+        { text: c.client_nom, bold: true, fontSize: 11 },
+        c.client_adresse ? { text: c.client_adresse } : null,
+        { text: [c.client_ville, c.client_ice && 'ICE ' + c.client_ice, c.client_telephone && 'Tél. ' + c.client_telephone].filter(Boolean).join(' · ') },
+        c.chantier ? { text: `Chantier : ${c.chantier}` } : null,
+      ]) },
+    ], margin: [0, 0, 0, 14] },
+    { text: 'CONDITIONS', bold: true, color: ORANGE, margin: [0, 0, 0, 4] },
+    tableau(conditions.map(([a, b]) => kv(a, b)), [130, '*']),
+    { text: 'ÉTAT DE L\'ENGIN', bold: true, color: ORANGE, margin: [0, 14, 0, 4] },
+    tableau([
+      [{ text: '', color: ACIER }, { text: 'À la sortie', bold: true }, { text: 'Au retour', bold: true }],
+      [{ text: 'Compteur horaire', color: ACIER }, c.compteur_sortie != null ? nq(c.compteur_sortie) + ' h' : '', c.compteur_retour != null ? nq(c.compteur_retour) + ' h' : ''],
+      [{ text: 'Date', color: ACIER }, jj(c.date_sortie), jj(c.date_retour)],
+      [{ text: 'Observations', color: ACIER }, c.etat_sortie || '\n\n', c.etat_retour || '\n\n'],
+    ], [110, '*', '*']),
+    { text: 'Le locataire reconnaît avoir reçu l\'engin en bon état de marche. Il en assume la garde, l\'utilise conformément à sa destination et le restitue dans l\'état où il l\'a reçu, '
+      + 'à la date convenue. Toute panne, accident ou vol est signalé sans délai. Les dommages autres que l\'usure normale sont à sa charge. La location est facturée jusqu\'au retour effectif de l\'engin.',
+    color: ACIER, fontSize: 8, margin: [0, 12, 0, 0] },
+  ];
+  if (c.notes) content.push({ text: c.notes, color: ACIER, margin: [0, 6, 0, 0] });
+  if (soc.pied_document) content.push({ text: soc.pied_document, color: ACIER, margin: [0, 4, 0, 0] });
+  content.push(signatures('Pour ' + soc.raison_sociale + ' (cachet et signature)', 'Le locataire — « lu et approuvé », signature'));
+  return enPdf(docDef(soc, 'Contrat de location', c.numero, c.statut === 'brouillon' ? 'brouillon' : c.statut, content));
+}
+
+// Ordre de réparation : fiche de réception de l'engin et détail des travaux
+export async function pdfOrdre(o, { prix = true } = {}) {
+  const soc = (await q('SELECT * FROM parametres_societe WHERE id = 1')).rows[0];
+  const infos = [`Entrée : ${jj(o.date_entree)}`];
+  if (o.date_sortie_prevue && !o.date_sortie) infos.push(`Sortie prévue : ${jj(o.date_sortie_prevue)}`);
+  if (o.date_sortie) infos.push(`Sortie : ${jj(o.date_sortie)}`);
+  const montrer = prix && o.pour === 'client';
+  const engin = o.pour === 'client'
+    ? [{ text: o.vehicule || '—', bold: true, fontSize: 11 }, { text: [o.immatriculation && 'Immat. ' + o.immatriculation, o.numero_serie && 'N° série ' + o.numero_serie].filter(Boolean).join(' · ') }]
+    : [{ text: `${o.engin_designation} (${o.engin_code})`, bold: true, fontSize: 11 }, { text: [o.engin_marque, o.engin_modele, o.engin_immatriculation].filter(Boolean).join(' · ') }];
+  if (o.compteur != null) engin.push({ text: `Compteur : ${nq(o.compteur)} h` });
+  const body = [[cellH('Type'), cellH('Désignation'), cellH('Qté / h', 'right'), ...(montrer ? [cellH('P.U. HT', 'right'), cellH('Rem.', 'right'), cellH('Total HT', 'right')] : [])]];
+  const NAT = { piece: 'Pièce', main_oeuvre: 'Main-d\'œuvre', divers: 'Divers' };
+  for (const l of o.lignes) body.push([
+    { text: NAT[l.nature] + (l.reference ? '\n' + l.reference : ''), fontSize: 8 }, { text: l.designation, fontSize: 8.5 }, { text: nq(l.quantite), alignment: 'right', fontSize: 8.5 },
+    ...(montrer ? [{ text: n2(l.prix_unitaire_ht), alignment: 'right', fontSize: 8.5 }, { text: Number(l.remise_pct) ? nq(l.remise_pct) + ' %' : '', alignment: 'right', fontSize: 8.5 },
+      { text: n2(l.total_ht), alignment: 'right', fontSize: 8.5 }] : []),
+  ]);
+  if (o.lignes.length === 0) body.push([{ text: 'Aucune ligne pour le moment.', colSpan: montrer ? 6 : 3, color: ACIER }, ...Array(montrer ? 5 : 2).fill('')]);
+  const content = [
+    ...entete(soc, 'Ordre de réparation', o.numero, infos),
+    { columns: [
+      { width: '*', ...blocTiers(o.pour === 'client' ? 'ENGIN DU CLIENT' : 'ENGIN DU PARC', engin) },
+      { width: 14, text: '' },
+      { width: '*', ...blocTiers(o.pour === 'client' ? 'CLIENT' : 'RÉPARATION INTERNE', o.pour === 'client' ? [
+        { text: o.client_nom, bold: true, fontSize: 11 },
+        o.client_adresse ? { text: o.client_adresse } : null,
+        { text: [o.client_ville, o.client_ice && 'ICE ' + o.client_ice, o.client_telephone && 'Tél. ' + o.client_telephone].filter(Boolean).join(' · ') },
+      ] : [{ text: 'Entretien / réparation de notre parc de location' }]) },
+    ], margin: [0, 0, 0, 12] },
+    tableau([kv('Panne déclarée', o.panne), kv('Diagnostic', o.diagnostic), kv('Travaux réalisés', o.travaux), kv('Mécanicien(s)', o.mecaniciens)], [110, '*']),
+    { text: 'PIÈCES ET MAIN-D\'ŒUVRE', bold: true, color: ORANGE, margin: [0, 14, 0, 4] },
+    { table: { headerRows: 1, widths: montrer ? [62, '*', 40, 58, 34, 64] : [70, '*', 50], body },
+      layout: { hLineWidth: (i) => (i <= 1 ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => TRAIT, paddingTop: () => 4, paddingBottom: () => 4 } },
+  ];
+  if (montrer && o.lignes.length) content.push({ columns: [{ width: '*', text: '' }, { width: 210, margin: [0, 10, 0, 0], table: { widths: ['*', 'auto'], body: [
+    ['Total HT', { text: n2(o.total_ht), alignment: 'right' }], ...o.tva.map((t) => [`TVA ${nq(t.taux)} %`, { text: n2(t.tva), alignment: 'right' }]),
+    [{ text: 'Total TTC estimé', bold: true }, { text: `${n2(o.total_ttc)} Dhs`, bold: true, alignment: 'right' }]] }, layout: 'noBorders' }] });
+  if (o.facture_numero) content.push({ text: `Facturé : ${o.facture_numero}`, color: ACIER, margin: [0, 6, 0, 0] });
+  if (o.pour === 'client') content.push({ text: 'Le client autorise les travaux décrits. Les pièces remplacées sont tenues à sa disposition pendant 8 jours. '
+    + 'L\'engin est restitué après règlement de la facture.', color: ACIER, fontSize: 8, margin: [0, 12, 0, 0] });
+  content.push(signatures('Réception / restitution — ' + soc.raison_sociale, o.pour === 'client' ? 'Le client — signature' : 'Chef d\'atelier'));
+  return enPdf(docDef(soc, 'Ordre de réparation', o.numero, o.statut, content));
 }

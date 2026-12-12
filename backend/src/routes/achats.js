@@ -194,6 +194,8 @@ achatsRouter.get('/tableau-de-bord', need('tableau_de_bord', 'voir'), wrap(async
   const ca = (await q(`SELECT COALESCE(sum(${SIGNE} * d.total_ht), 0) AS ca_ht, count(*) FILTER (WHERE d.type = 'ticket')::int AS tickets,
       COALESCE(avg(d.total_ttc) FILTER (WHERE d.type = 'ticket'), 0) AS panier, count(*) FILTER (WHERE d.type = 'facture')::int AS factures
     FROM (${DOCS}) d WHERE d.date BETWEEN $1 AND $2`, [du, au])).rows[0];
+  const parActivite = Object.fromEntries((await q(`SELECT d.activite, COALESCE(sum(${SIGNE} * d.total_ht), 0) AS ca_ht FROM (${DOCS}) d WHERE d.date BETWEEN $1 AND $2 GROUP BY d.activite`, [du, au])).rows
+    .map((r) => [r.activite, Number(r.ca_ht)]));
   const marge = marges ? Number((await q(`SELECT COALESCE(sum(${SIGNE} * (l.total_ht * (1 - d.remise_globale_pct / 100) - l.quantite * COALESCE(l.cout_unitaire, 0))), 0) AS m
     FROM (${DOCS}) d JOIN lignes_vente l ON l.document_id = d.id WHERE d.date BETWEEN $1 AND $2 AND l.article_id IS NOT NULL`, [du, au])).rows[0].m) : null;
   const mensuel = (await q(`SELECT to_char(m, 'YYYY-MM') AS mois, COALESCE((SELECT sum(${SIGNE} * d.total_ht) FROM (${DOCS}) d WHERE date_trunc('month', d.date) = m), 0) AS ca_ht
@@ -214,7 +216,7 @@ achatsRouter.get('/tableau-de-bord', need('tableau_de_bord', 'voir'), wrap(async
   const dormants = marges ? (await q(`SELECT a.reference, a.designation, s.quantite AS stock, round(s.quantite * a.cmup, 2) AS valeur FROM articles a JOIN v_stock s ON s.article_id = a.id
     WHERE s.quantite > 0 AND NOT EXISTS (SELECT 1 FROM mouvements_stock m WHERE m.article_id = a.id AND m.date > now() - interval '180 days')
     ORDER BY s.quantite * a.cmup DESC LIMIT 10`)).rows : null;
-  res.json({ du, au, ca_ht: Number(ca.ca_ht), tickets: ca.tickets, factures: ca.factures, panier_moyen: round2(ca.panier), marge,
+  res.json({ du, au, ca_ht: Number(ca.ca_ht), par_activite: { magasin: parActivite.magasin || 0, location: parActivite.location || 0, atelier: parActivite.atelier || 0 }, tickets: ca.tickets, factures: ca.factures, panier_moyen: round2(ca.panier), marge,
     taux_marge: marge != null && Number(ca.ca_ht) ? round2((marge / Number(ca.ca_ht)) * 100) : null,
     mensuel, top, encours: { total: Number(encours.total), echu: Number(encours.echu) }, alertes, echues, portefeuille, valeur_stock: stock, dormants });
 }));

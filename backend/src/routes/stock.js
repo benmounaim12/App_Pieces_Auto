@@ -6,16 +6,16 @@ import { journaliser } from '../audit.js';
 
 export const stockRouter = Router();
 
-const TYPES = { initial: 'Stock initial', reception: 'Réception fournisseur', livraison: 'Bon de livraison', ticket: 'Ticket comptoir', avoir: 'Avoir (retour)', ajustement: 'Ajustement', inventaire: 'Inventaire' };
+const TYPES = { initial: 'Stock initial', reception: 'Réception fournisseur', livraison: 'Bon de livraison', ticket: 'Ticket comptoir', avoir: 'Avoir (retour)', ajustement: 'Ajustement', inventaire: 'Inventaire', atelier: 'Atelier (pièce posée / retirée)' };
 
 stockRouter.get('/stock/mouvements', need('stock', 'voir'), wrap(async (req, res) => {
   const p = [], where = [];
   if (isUuid(req.query.article)) { p.push(req.query.article); where.push(`m.article_id = $${p.length}`); }
   const rows = (await q(`SELECT m.id, m.date, m.type, m.quantite, m.cout_unitaire, m.motif, a.reference, a.designation,
-      u.trigramme, dv.numero AS document_vente, da.numero AS document_achat,
+      u.trigramme, COALESCE(dv.numero, orp.numero) AS document_vente, da.numero AS document_achat,
       sum(m.quantite) OVER (PARTITION BY m.article_id ORDER BY m.date, m.id) AS stock_apres
     FROM mouvements_stock m JOIN articles a ON a.id = m.article_id LEFT JOIN utilisateurs u ON u.id = m.utilisateur_id
-    LEFT JOIN documents_vente dv ON dv.id = m.document_vente_id LEFT JOIN documents_achat da ON da.id = m.document_achat_id
+    LEFT JOIN documents_vente dv ON dv.id = m.document_vente_id LEFT JOIN documents_achat da ON da.id = m.document_achat_id LEFT JOIN ordres_reparation orp ON orp.id = m.ordre_reparation_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY m.date DESC, m.id DESC LIMIT 500`, p)).rows;
   const voit = can(req.ctx, 'prix_achat', 'voir');
   res.json(rows.map((r) => ({ ...r, type_libelle: TYPES[r.type], cout_unitaire: voit ? r.cout_unitaire : undefined })));

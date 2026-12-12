@@ -6,6 +6,7 @@ export const fdate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—')
 export const MODULES = [
   ['tableau_de_bord', 'Tableau de bord'], ['articles', 'Articles (catalogue)'], ['stock', 'Stock'], ['clients', 'Clients'], ['fournisseurs', 'Fournisseurs'],
   ['ventes', 'Ventes (devis, commandes, BL, factures, avoirs)'], ['comptoir', 'Comptoir (tickets)'], ['achats', 'Achats'], ['reglements', 'Règlements'],
+  ['location', 'Location d\'engins (contrats)'], ['parc', 'Parc d\'engins'], ['atelier', 'Atelier (ordres de réparation)'],
   ['rapports', 'Rapports'], ['prix_achat', 'Prix d\'achat et marges'], ['derogations', 'Dérogations (stock, prix, plafond)'],
   ['journal', "Journal d'activité"], ['parametres', 'Paramètres société'], ['utilisateurs', 'Utilisateurs'], ['roles', 'Rôles et droits'],
 ];
@@ -57,3 +58,14 @@ export function totauxLignes(lignes, remiseGlobale = 0) {
   const total_ht = r2(ht), total_tva = r2(tva.reduce((s, x) => s + x.tva, 0));
   return { total_ht, total_tva, total_ttc: r2(total_ht + total_tva), tva };
 }
+
+export const MODES_TARIF = { jour: 'À la journée', mois: 'Au mois', heure: 'À l\'heure (compteur)' };
+export const UNITE_TARIF = { jour: '/ jour', mois: '/ mois', heure: '/ heure' };
+export const STATUTS_CONTRAT = { brouillon: 'À sortir', en_cours: 'En cours', clos: 'Rendu', annule: 'Annulé' };
+export const STATUTS_ENGIN = { disponible: 'Disponible', loue: 'Loué', atelier: 'À l\'atelier', hors_service: 'Hors service' };
+export const STATUTS_OR = { ouvert: 'Ouvert', en_cours: 'En cours', termine: 'Terminé', facture: 'Facturé', annule: 'Annulé' };
+export const CAUTION = { aucune: 'Aucune', encaissee: 'Encaissée', restituee: 'Restituée', retenue: 'Retenue' };
+export const NATURES = { piece: 'Pièce', main_oeuvre: 'Main-d\'œuvre', divers: 'Divers' };
+export const pillEngin = { disponible: 'done', loue: 'info', atelier: 'pending', hors_service: 'overdue' };
+export const pillContrat = { brouillon: 'muted', en_cours: 'info', clos: 'done', annule: 'overdue' };
+export const pillOR = { ouvert: 'muted', en_cours: 'info', termine: 'pending', facture: 'done', annule: 'overdue' };

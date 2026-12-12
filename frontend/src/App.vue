@@ -26,9 +26,9 @@ watch(() => state.me, (me) => {
 
 // Menu horizontal : libellé + pictogramme ; l'administration en pictogrammes seuls à droite
 const MENU = [['accueil', 'Accueil'], ['comptoir', 'Comptoir'], ['ventes', 'Ventes'], ['reglements', 'Règlements'], ['clients', 'Clients'],
-  ['articles', 'Pièces'], ['stock', 'Stock'], ['achats', 'Achats'], ['fournisseurs', 'Fournisseurs'], ['dashboard', 'Pilotage']];
+  ['articles', 'Pièces'], ['stock', 'Stock'], ['achats', 'Achats'], ['fournisseurs', 'Fournisseurs'], ['locations', 'Location'], ['atelier', 'Atelier'], ['dashboard', 'Pilotage']];
 const ADMIN = [['parametres', 'Paramètres'], ['utilisateurs', 'Utilisateurs et rôles'], ['journal', "Journal d'activité"]];
-const ACTIF = { document_vente: 'ventes', document_achat: 'achats', inventaire: 'stock', releve: 'reglements' };
+const ACTIF = { contrat: 'locations', parc: 'locations', engin: 'locations', ordre: 'atelier', document_vente: 'ventes', document_achat: 'achats', inventaire: 'stock', releve: 'reglements' };
 const visible = (n) => ROUTES.find((r) => r.name === n)?.allowed();
 const menu = computed(() => MENU.filter(([n]) => visible(n)));
 const admin = computed(() => ADMIN.filter(([n]) => visible(n)));

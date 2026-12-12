@@ -18,6 +18,12 @@ import Achats from './pages/Achats.vue';
 import DocumentAchat from './pages/DocumentAchat.vue';
 import Inventaire from './pages/Inventaire.vue';
 import TableauDeBord from './pages/TableauDeBord.vue';
+import Parc from './pages/Parc.vue';
+import EnginFiche from './pages/EnginFiche.vue';
+import Locations from './pages/Locations.vue';
+import ContratLocation from './pages/ContratLocation.vue';
+import Atelier from './pages/Atelier.vue';
+import OrdreReparation from './pages/OrdreReparation.vue';
 
 export const ROUTES = [
   { path: '/', name: 'racine', component: Accueil, allowed: () => true },
@@ -35,6 +41,12 @@ export const ROUTES = [
   { path: '/achats', name: 'achats', component: Achats, allowed: () => can('achats', 'voir') },
   { path: '/achats/:id', name: 'document_achat', component: DocumentAchat, allowed: () => can('achats', 'voir') },
   { path: '/stock/inventaire', name: 'inventaire', component: Inventaire, allowed: () => can('stock', 'voir') },
+  { path: '/locations', name: 'locations', component: Locations, allowed: () => can('location', 'voir') },
+  { path: '/locations/:id', name: 'contrat', component: ContratLocation, allowed: () => can('location', 'voir') },
+  { path: '/parc', name: 'parc', component: Parc, allowed: () => canAny([['parc', 'voir'], ['location', 'voir']]) },
+  { path: '/parc/:id', name: 'engin', component: EnginFiche, allowed: () => canAny([['parc', 'voir'], ['location', 'voir'], ['atelier', 'voir']]) },
+  { path: '/atelier', name: 'atelier', component: Atelier, allowed: () => can('atelier', 'voir') },
+  { path: '/atelier/:id', name: 'ordre', component: OrdreReparation, allowed: () => can('atelier', 'voir') },
   { path: '/tableau-de-bord', name: 'dashboard', component: TableauDeBord, allowed: () => can('tableau_de_bord', 'voir') },
   { path: '/parametres', name: 'parametres', component: Parametres, allowed: () => can('parametres', 'voir') },
   { path: '/utilisateurs', name: 'utilisateurs', component: Utilisateurs, allowed: () => canAny([['utilisateurs', 'voir'], ['roles', 'voir']]) },
@@ -44,7 +56,7 @@ export const ROUTES = [
 const router = createRouter({ history: createWebHistory(), routes: ROUTES });
 // Page d'accueil selon le rôle : tableau de bord, sinon comptoir, sinon catalogue…
 // le caissier (comptoir sans ventes) arrive directement au comptoir ; les autres sur l'accueil
-export const premierePage = () => (can('comptoir', 'creer') && !can('ventes', 'voir') ? 'comptoir' : 'accueil');
+export const premierePage = () => (can('comptoir', 'creer') && !can('ventes', 'voir') ? 'comptoir' : can('atelier', 'creer') && !can('ventes', 'voir') ? 'atelier' : 'accueil');
 router.beforeEach((to) => {
   if (to.name === 'racine') return state.me ? { name: premierePage() } : true;
   const r = ROUTES.find((x) => x.name === to.name);

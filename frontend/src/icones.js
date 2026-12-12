@@ -39,5 +39,8 @@ export const ICONES = {
   usure: '<path d="M4 18l4-12h8l4 12z"/><path d="M8 18v3M12 18v3M16 18v3"/>',
   moteur: '<rect x="5" y="8" width="12" height="9" rx="1"/><path d="M8 8V5h6v3M17 11h3v4h-3M5 12H3M10 12h2"/>',
   engin: '<path d="M3 17h11v-5H8l-2-4H3zM14 15h3l3-6 2 1"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/>',
+  locations: '<path d="M3 17h11v-5H8l-2-4H3zM14 15h3l3-6 2 1"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><path d="M15 4h6M18 1v6"/>',
+  atelier: '<path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+  parc: '<path d="M3 17h11v-5H8l-2-4H3zM14 15h3l3-6 2 1"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/>',
   deconnexion: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
 };

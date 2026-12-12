@@ -79,7 +79,8 @@ const titre = computed(() => (doc.value ? `${TYPES_VENTE[doc.value.type]} ${doc.
       <div class="page-head">
         <div>
           <div class="sub"><router-link to="/ventes" class="back-link">← Ventes</router-link></div>
-          <h1>{{ titre }} <span class="pill" :class="{ brouillon: 'muted', valide: 'done', annule: 'overdue' }[doc.statut]">{{ doc.statut === 'brouillon' ? 'Brouillon · pas encore numéroté' : STATUTS[doc.statut] }}</span></h1>
+          <h1>{{ titre }} <span class="pill" :class="{ brouillon: 'muted', valide: 'done', annule: 'overdue' }[doc.statut]">{{ doc.statut === 'brouillon' ? 'Brouillon · pas encore numéroté' : STATUTS[doc.statut] }}</span>
+            <span v-if="doc.activite && doc.activite !== 'magasin'" class="pill info" style="margin-left:6px">{{ doc.activite === 'location' ? 'Location d\'engins' : 'Atelier' }}</span></h1>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <template v-if="!nouveau && doc.type !== 'ticket'">
@@ -107,6 +108,13 @@ const titre = computed(() => (doc.value ? `${TYPES_VENTE[doc.value.type]} ${doc.
         <span>→</span><span class="chip mono" style="background:var(--navy-900);color:#FF8A3D">{{ doc.numero || 'ce document' }}</span>
         <template v-if="doc.cibles?.length"><span>→</span><router-link v-for="s in doc.cibles" :key="s.id" :to="'/ventes/' + s.id" class="chip mono">{{ s.numero || TYPES_VENTE[s.type] + ' (brouillon)' }}</router-link></template>
         <template v-if="doc.avoirs_lies?.length"><span class="sub-note">Avoirs :</span><router-link v-for="s in doc.avoirs_lies" :key="s.id" :to="'/ventes/' + s.id" class="chip mono">{{ s.numero || 'brouillon' }}</router-link></template>
+      </div>
+
+      <div v-if="doc.contrat || doc.ordre" class="card" style="padding:10px 16px;font-size:13px">
+        <template v-if="doc.contrat">Contrat de location <router-link :to="'/locations/' + doc.contrat.id" class="chip mono">{{ doc.contrat.numero }}</router-link>
+          {{ doc.contrat.engin }} ({{ doc.contrat.engin_code }}) · période du {{ fdate(doc.contrat.du) }} au {{ fdate(doc.contrat.au) }}{{ doc.contrat.finale ? ' · facture finale' : '' }}</template>
+        <template v-if="doc.ordre">Ordre de réparation <router-link :to="'/atelier/' + doc.ordre.id" class="chip mono">{{ doc.ordre.numero }}</router-link> {{ doc.ordre.vehicule || '' }}
+          <span class="sub-note">— les pièces sont déjà sorties du stock sur l'ordre de réparation.</span></template>
       </div>
 
       <div class="card" style="padding:6px 18px">

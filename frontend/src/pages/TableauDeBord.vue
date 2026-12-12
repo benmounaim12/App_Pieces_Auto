@@ -28,7 +28,8 @@ const k = (n) => (Math.abs(n) >= 1000 ? Math.round(n / 1000) + ' k' : Math.round
     <div v-if="error" class="inline-error">{{ error }}</div>
     <template v-if="tb">
       <div class="kpi-row">
-        <div class="kpi"><div class="label">Chiffre d'affaires HT</div><div class="value">{{ fmt(tb.ca_ht) }}</div><div class="sub-note">{{ tb.factures }} facture(s) · {{ tb.tickets }} ticket(s)</div></div>
+        <div class="kpi"><div class="label">Chiffre d'affaires HT</div><div class="value">{{ fmt(tb.ca_ht) }}</div><div class="sub-note">{{ tb.factures }} facture(s) · {{ tb.tickets }} ticket(s)</div>
+          <div v-if="tb.par_activite && (tb.par_activite.location || tb.par_activite.atelier)" class="sub-note">Magasin {{ fmt(tb.par_activite.magasin) }} · Location {{ fmt(tb.par_activite.location) }} · Atelier {{ fmt(tb.par_activite.atelier) }}</div></div>
         <div v-if="tb.marge != null" class="kpi"><div class="label">Marge brute</div><div class="value">{{ tb.taux_marge != null ? tb.taux_marge.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %' : '—' }}</div><div class="sub-note">{{ fmt(tb.marge) }} Dhs</div></div>
         <div class="kpi"><div class="label">Panier moyen comptoir</div><div class="value">{{ fmt(tb.panier_moyen) }}</div><div class="sub-note">TTC par ticket</div></div>
         <div class="kpi"><div class="label">Encours clients</div><div class="value">{{ fmt(tb.encours.total) }}</div><div class="sub-note" :style="{ color: tb.encours.echu > 0 ? 'var(--red)' : '' }">dont {{ fmt(tb.encours.echu) }} échus</div></div>
