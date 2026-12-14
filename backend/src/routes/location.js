@@ -22,11 +22,13 @@ const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
 
 // ---------------------------------------------------------------- Parc d'engins
 // Statut calculé : loué (contrat en cours), à l'atelier (ordre de réparation du parc ouvert), hors service, disponible
-const ESEL = `SELECT e.*,
+const ESEL = `SELECT e.*, ph.maj AS photo_maj, mq.maj AS logo_maj,
     c.id AS contrat_id, c.numero AS contrat_numero, c.date_retour_prevue, cl.nom AS loue_a,
     o.id AS ordre_id, o.numero AS ordre_numero,
     CASE WHEN c.id IS NOT NULL THEN 'loue' WHEN o.id IS NOT NULL THEN 'atelier' WHEN e.hors_service THEN 'hors_service' ELSE 'disponible' END AS statut
   FROM engins e
+  LEFT JOIN (SELECT engin_id, maj FROM engin_photos) ph ON ph.engin_id = e.id
+  LEFT JOIN (SELECT cle, maj FROM marques_engin) mq ON mq.cle = lower(trim(e.marque))
   LEFT JOIN contrats_location c ON c.engin_id = e.id AND c.statut = 'en_cours'
   LEFT JOIN clients cl ON cl.id = c.client_id
   LEFT JOIN LATERAL (SELECT id, numero FROM ordres_reparation WHERE engin_id = e.id AND pour = 'parc' AND statut IN ('ouvert', 'en_cours') ORDER BY date_entree DESC LIMIT 1) o ON TRUE`;
@@ -353,4 +355,50 @@ locationRouter.get('/contrats/:id/pdf', need('location', 'voir'), wrap(async (re
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${c.numero || 'contrat-brouillon'}.pdf"`);
   res.send(buf);
+}));
+
+// ---------------------------------------------------------------- Photos des engins et logos des marques
+// Image envoyée en « data URL » (redimensionnée par le navigateur) ; 2 Mo au plus.
+function lireImage(dataUrl, types) {
+  const m = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m || !types.includes(m[1])) throw bad('Image invalide (JPEG, PNG ou WebP).');
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 2 * 1024 * 1024) throw bad('Image trop lourde (2 Mo au plus).');
+  return { type: m[1], buf };
+}
+const envoyerImage = (res, row) => {
+  if (!row) throw notFound();
+  res.setHeader('Content-Type', row.type);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  if (row.type === 'image/svg+xml') res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+  res.send(row.data);
+};
+locationRouter.get('/engins/:id/photo', lectureParc, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw notFound();
+  envoyerImage(res, (await q('SELECT data, type FROM engin_photos WHERE engin_id = $1', [req.params.id])).rows[0]);
+}));
+locationRouter.put('/engins/:id/photo', need('parc', 'modifier'), wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw notFound();
+  const img = lireImage(req.body?.image, ['image/jpeg', 'image/png', 'image/webp']);
+  if (!(await q('SELECT 1 FROM engins WHERE id = $1', [req.params.id])).rowCount) throw notFound();
+  await q(`INSERT INTO engin_photos (engin_id, data, type) VALUES ($1,$2,$3) ON CONFLICT (engin_id) DO UPDATE SET data = $2, type = $3, maj = now()`, [req.params.id, img.buf, img.type]);
+  res.json({ ok: true });
+}));
+locationRouter.delete('/engins/:id/photo', need('parc', 'modifier'), wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw notFound();
+  await q('DELETE FROM engin_photos WHERE engin_id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
+locationRouter.get('/marques-engin', lectureParc, wrap(async (_req, res) => {
+  res.json((await q('SELECT cle, nom, maj FROM marques_engin ORDER BY nom')).rows);
+}));
+locationRouter.get('/marques-engin/:cle/logo', lectureParc, wrap(async (req, res) => {
+  envoyerImage(res, (await q('SELECT logo AS data, type FROM marques_engin WHERE cle = $1', [String(req.params.cle).toLowerCase().trim()])).rows[0]);
+}));
+locationRouter.put('/marques-engin/logo', need('parc', 'modifier'), wrap(async (req, res) => {
+  const nom = str(req.body?.nom, 60);
+  if (!nom) throw bad('Indique la marque.');
+  const img = lireImage(req.body?.image, ['image/jpeg', 'image/png', 'image/webp']);
+  await q(`INSERT INTO marques_engin (cle, nom, logo, type) VALUES (lower($1), $1, $2, $3) ON CONFLICT (cle) DO UPDATE SET nom = $1, logo = $2, type = $3, maj = now()`, [nom.trim(), img.buf, img.type]);
+  res.json({ ok: true });
 }));

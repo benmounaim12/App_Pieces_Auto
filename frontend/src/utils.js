@@ -69,3 +69,21 @@ export const NATURES = { piece: 'Pièce', main_oeuvre: 'Main-d\'œuvre', divers:
 export const pillEngin = { disponible: 'done', loue: 'info', atelier: 'pending', hors_service: 'overdue' };
 export const pillContrat = { brouillon: 'muted', en_cours: 'info', clos: 'done', annule: 'overdue' };
 export const pillOR = { ouvert: 'muted', en_cours: 'info', termine: 'pending', facture: 'done', annule: 'overdue' };
+
+// Image choisie par l'utilisateur → data URL redimensionnée (côté navigateur) ; PNG gardé pour les logos (transparence)
+export function redimensionner(fichier, max = 1200, png = false) {
+  return new Promise((ok, ko) => {
+    if (!/^image\/(jpeg|png|webp)$/.test(fichier?.type || '')) { ko(new Error('Choisis une image JPEG, PNG ou WebP.')); return; }
+    const img = new Image(), url = URL.createObjectURL(fichier);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Image illisible.')); };
+    img.src = url;
+  });
+}
+export const photoEngin = (e) => (e?.photo_maj ? `/api/engins/${e.id}/photo?v=${encodeURIComponent(e.photo_maj)}` : null);
+export const logoMarque = (e) => (e?.logo_maj && e.marque ? `/api/marques-engin/${encodeURIComponent(e.marque.trim().toLowerCase())}/logo?v=${encodeURIComponent(e.logo_maj)}` : null);

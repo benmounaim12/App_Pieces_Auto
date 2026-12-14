@@ -490,3 +490,19 @@ test('banque : virement client sur le compte, chèque remis puis impayé, frais,
   assert.equal((await g.del('/api/reglements/' + v.body.id)).status, 400);
   assert.equal((await g.get('/api/banque/comptes')).body.find((c) => c.id === bq.id).solde_rapproche, 101200);
 });
+
+test('photos des engins et logos des marques', async () => {
+  const g = await login('gerant@exemple.ma'), com = await login('commercial@exemple.ma');
+  const e = (await g.post('/api/engins', { code: 'PH-01', designation: 'Engin photo', marque: 'MarqueTest', categorie: 'Pelle' })).body;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await com.put(`/api/engins/${e.id}/photo`, { image: png })).status, 403);
+  assert.equal((await g.put(`/api/engins/${e.id}/photo`, { image: 'data:text/html;base64,PGI+' })).status, 400);
+  assert.equal((await g.put(`/api/engins/${e.id}/photo`, { image: png })).status, 200);
+  assert.equal((await g.put('/api/marques-engin/logo', { nom: 'MarqueTest', image: png })).status, 200);
+  const x = (await g.get('/api/engins/' + e.id)).body;
+  assert.ok(x.photo_maj); assert.ok(x.logo_maj);
+  const r = await fetch(base + `/api/engins/${e.id}/photo`, { headers: { cookie: g.cookie, 'X-Requested-With': 'fetch' } });
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/png');
+  const l = await fetch(base + '/api/marques-engin/marquetest/logo', { headers: { cookie: g.cookie, 'X-Requested-With': 'fetch' } });
+  assert.equal(l.status, 200);
+});

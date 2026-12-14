@@ -4,7 +4,7 @@ import { ref, reactive, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api.js';
 import { can, confirmDialog, notify } from '../store.js';
-import { fmt, qte, fdate, STATUTS_ENGIN, STATUTS_CONTRAT, STATUTS_OR, MODES_TARIF, UNITE_TARIF, pillEngin, pillContrat, pillOR } from '../utils.js';
+import { redimensionner, photoEngin, logoMarque, fmt, qte, fdate, STATUTS_ENGIN, STATUTS_CONTRAT, STATUTS_OR, MODES_TARIF, UNITE_TARIF, pillEngin, pillContrat, pillOR } from '../utils.js';
 
 const route = useRoute(), router = useRouter();
 const e = ref(null), erreur = ref(''), edition = ref(false), busy = ref(false);
@@ -22,6 +22,17 @@ async function retirer() {
   if (!(await confirmDialog(`Retirer ${e.value.code} du parc ? S'il a un historique, il est conservé et l'engin est seulement désactivé.`, 'Retirer du parc'))) return;
   try { const r = await api.del('/engins/' + e.value.id); notify(r.desactive ? 'Engin désactivé (historique conservé).' : 'Engin supprimé.'); router.push('/parc'); } catch (x) { erreur.value = x.message; }
 }
+// Photo de l'engin et logo de sa marque (le logo sert à tous les engins de la même marque)
+async function envoyer(ev, logo = false) {
+  const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return;
+  erreur.value = '';
+  try {
+    const image = await redimensionner(f, logo ? 400 : 1200, logo && f.type === 'image/png');
+    if (logo) await api.put('/marques-engin/logo', { nom: e.value.marque, image }); else await api.put(`/engins/${e.value.id}/photo`, { image });
+    notify(logo ? `Logo ${e.value.marque} enregistré.` : 'Photo enregistrée.'); await charger();
+  } catch (x) { erreur.value = x.message; }
+}
+async function retirerPhoto() { if (await confirmDialog('Retirer la photo de cet engin ?', 'Retirer')) { await api.del(`/engins/${e.value.id}/photo`); await charger(); } }
 const CHAMPS = [['code', 'Code'], ['designation', 'Désignation'], ['categorie', 'Catégorie'], ['marque', 'Marque'], ['modele', 'Modèle'], ['annee', 'Année'],
   ['numero_serie', 'N° de série'], ['immatriculation', 'Immatriculation']];
 const TARIFS = [['tarif_jour', 'Tarif jour HT'], ['tarif_mois', 'Tarif mois HT'], ['tarif_heure', 'Tarif heure HT'], ['tarif_operateur_jour', 'Opérateur / jour HT'], ['caution_defaut', 'Caution par défaut']];
@@ -45,6 +56,28 @@ const TARIFS = [['tarif_jour', 'Tarif jour HT'], ['tarif_mois', 'Tarif mois HT']
         </div>
       </div>
       <div v-if="erreur" class="inline-error">{{ erreur }}</div>
+
+      <div class="card" style="padding:14px 16px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start">
+        <div>
+          <img v-if="photoEngin(e)" :src="photoEngin(e)" :alt="e.designation" class="engin-photo-fiche">
+          <div v-else class="engin-photo-fiche" style="height:180px;display:flex;align-items:center;justify-content:center;color:var(--ink-soft)">Pas encore de photo</div>
+          <div v-if="can('parc', 'modifier')" style="display:flex;gap:8px;margin-top:8px">
+            <label class="btn ghost small">{{ photoEngin(e) ? 'Changer la photo' : 'Ajouter une photo' }}<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden @change="envoyer($event)"></label>
+            <button v-if="photoEngin(e)" class="btn ghost small" @click="retirerPhoto">Retirer</button>
+          </div>
+        </div>
+        <div>
+          <div class="sub-note">Marque</div>
+          <div style="display:flex;align-items:center;gap:10px;margin:6px 0 10px;min-height:44px">
+            <img v-if="logoMarque(e)" :src="logoMarque(e)" :alt="e.marque" style="height:40px;max-width:160px;object-fit:contain">
+            <b style="font-size:18px">{{ e.marque || '—' }}</b></div>
+          <label v-if="e.marque && can('parc', 'modifier')" class="btn ghost small">{{ logoMarque(e) ? 'Changer le logo' : 'Ajouter le logo' }} {{ e.marque }}<input type="file" accept="image/png,image/jpeg,image/webp" hidden @change="envoyer($event, true)"></label>
+          <div v-if="e.marque" class="sub-note" style="margin-top:6px">Le logo s'affiche sur tous les engins {{ e.marque }}.</div>
+          <div class="sub-note" style="margin-top:14px">Immatriculation</div>
+          <div><span v-if="e.immatriculation" class="ec-immat" style="font-size:15px">{{ e.immatriculation }}</span><span v-else>—</span></div>
+          <div class="sub-note" style="margin-top:10px">Catégorie</div><div>{{ e.categorie || '—' }}</div>
+        </div>
+      </div>
 
       <div class="kpi-row">
         <div class="kpi"><div class="label">Compteur</div><div class="value mono">{{ qte(e.compteur_heures) }} h</div></div>

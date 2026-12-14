@@ -6,7 +6,7 @@ import Icone from '../components/Icone.vue';
 import { api, qs } from '../api.js';
 import { can, refresh } from '../store.js';
 import { useData, useQueryParam } from '../composables.js';
-import { fmt, fdate, qte, STATUTS_CONTRAT, STATUTS_ENGIN, UNITE_TARIF, CAUTION, pillContrat, pillEngin } from '../utils.js';
+import { fmt, fdate, qte, STATUTS_CONTRAT, STATUTS_ENGIN, UNITE_TARIF, CAUTION, pillContrat, pillEngin, photoEngin, logoMarque } from '../utils.js';
 
 const router = useRouter();
 const vue = useQueryParam('vue');
@@ -23,7 +23,9 @@ const ONGLETS = [['', 'Tableau du parc'], ['tous', 'Tous les contrats'], ['en_co
 const aujourdhui = new Date().toISOString().slice(0, 10);
 const enRetard = (e) => e.statut === 'loue' && e.date_retour_prevue && e.date_retour_prevue < aujourdhui;
 const ORDRE = { loue: 0, atelier: 1, disponible: 2, hors_service: 3 };
-const parc = computed(() => (engins.value || []).filter((e) => !rq.value || [e.code, e.designation, e.loue_a, e.marque].some((x) => (x || '').toLowerCase().includes(rq.value.toLowerCase())))
+const categorie = ref('');
+const categories = computed(() => [...new Set((engins.value || []).map((e) => e.categorie).filter(Boolean))].sort());
+const parc = computed(() => (engins.value || []).filter((e) => !categorie.value || e.categorie === categorie.value).filter((e) => !rq.value || [e.code, e.designation, e.loue_a, e.marque, e.immatriculation, e.categorie].some((x) => (x || '').toLowerCase().includes(rq.value.toLowerCase())))
   .sort((a, b) => (enRetard(b) - enRetard(a)) || (ORDRE[a.statut] - ORDRE[b.statut]) || a.code.localeCompare(b.code)));
 const joursRestants = (d) => Math.round((new Date(d + 'T00:00:00') - new Date(aujourdhui + 'T00:00:00')) / 86400000);
 </script>
@@ -49,10 +51,20 @@ const joursRestants = (d) => Math.round((new Date(d + 'T00:00:00') - new Date(au
     <template v-if="tableau">
       <div class="legende"><span><i style="background:#16A34A"></i>Disponible</span><span><i style="background:#2563EB"></i>Loué</span><span><i style="background:#DC2626"></i>Retour en retard</span>
         <span><i style="background:#D97706"></i>À l'atelier</span><span><i style="background:#B42318"></i>Hors service</span></div>
+      <div v-if="categories.length > 1" class="bascules" style="margin-top:0">
+        <button type="button" class="bascule" :class="{ on: !categorie }" @click="categorie = ''">Toutes les catégories <b>{{ engins.length }}</b></button>
+        <button v-for="c in categories" :key="c" type="button" class="bascule" :class="{ on: categorie === c }" @click="categorie = c">{{ c }} <b>{{ engins.filter((e) => e.categorie === c).length }}</b></button>
+      </div>
       <div class="parc-grille">
         <router-link v-for="e in parc" :key="e.id" :to="e.statut === 'loue' ? '/locations/' + e.contrat_id : '/parc/' + e.id" class="engin-carte" :class="[e.statut, { retard: enRetard(e) }]">
-          <div class="ec-tete"><span class="ec-code">{{ e.code }}</span><span class="pill" :class="enRetard(e) ? 'overdue' : pillEngin[e.statut]">{{ enRetard(e) ? 'En retard' : STATUTS_ENGIN[e.statut] }}</span></div>
-          <div class="ec-des">{{ e.designation }}</div>
+          <div class="ec-photo">
+            <img v-if="photoEngin(e)" :src="photoEngin(e)" :alt="e.designation" loading="lazy">
+            <Icone v-else nom="parc" :taille="54" class="ec-sans-photo" />
+            <span class="ec-marque"><img v-if="logoMarque(e)" :src="logoMarque(e)" :alt="e.marque"><b v-else-if="e.marque">{{ e.marque }}</b></span>
+            <span class="pill ec-statut" :class="enRetard(e) ? 'overdue' : pillEngin[e.statut]">{{ enRetard(e) ? 'En retard' : STATUTS_ENGIN[e.statut] }}</span>
+          </div>
+          <div class="ec-tete"><span class="ec-code">{{ e.code }}</span><span v-if="e.immatriculation" class="ec-immat">{{ e.immatriculation }}</span></div>
+          <div class="ec-des">{{ e.designation }}<span v-if="e.categorie" class="sub-note"> · {{ e.categorie }}</span></div>
           <div class="ec-info">
             <template v-if="e.statut === 'loue'"><b>{{ e.loue_a }}</b><br><span class="mono">{{ e.contrat_numero }}</span>
               <template v-if="e.date_retour_prevue"> · retour {{ fdate(e.date_retour_prevue) }}{{ enRetard(e) ? ` (${-joursRestants(e.date_retour_prevue)} j de retard)` : joursRestants(e.date_retour_prevue) <= 2 ? ` (dans ${joursRestants(e.date_retour_prevue)} j)` : '' }}</template></template>

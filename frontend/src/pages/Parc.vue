@@ -7,14 +7,16 @@ import Icone from '../components/Icone.vue';
 import { api, qs } from '../api.js';
 import { can, refresh } from '../store.js';
 import { useData } from '../composables.js';
-import { fmt, qte, fdate, STATUTS_ENGIN, pillEngin } from '../utils.js';
+import { fmt, qte, fdate, STATUTS_ENGIN, pillEngin, photoEngin } from '../utils.js';
 
 const router = useRouter();
 const rq = ref(''), q = ref(''), filtre = ref(''); let t = null;
 watch(rq, (v) => { clearTimeout(t); t = setTimeout(() => { q.value = v; }, 250); });
 const { data: engins, error } = useData(() => api.get('/engins' + qs({ q: q.value })));
 watch(q, refresh);
-const liste = computed(() => (engins.value || []).filter((e) => !filtre.value || e.statut === filtre.value));
+const categorie = ref('');
+const categories = computed(() => [...new Set((engins.value || []).map((e) => e.categorie).filter(Boolean))].sort());
+const liste = computed(() => (engins.value || []).filter((e) => (!filtre.value || e.statut === filtre.value) && (!categorie.value || e.categorie === categorie.value)));
 const compte = computed(() => Object.fromEntries(Object.keys(STATUTS_ENGIN).map((k) => [k, (engins.value || []).filter((e) => e.statut === k).length])));
 
 const VIDE = { code: '', designation: '', categorie: '', marque: '', modele: '', numero_serie: '', immatriculation: '', annee: '', compteur_heures: 0,
@@ -34,14 +36,16 @@ async function enregistrer() { const e = await api.post('/engins', form); refres
       <button type="button" role="tab" class="bascule" :class="{ on: !filtre }" @click="filtre = ''">Tous <b>{{ engins?.length || 0 }}</b></button>
       <button v-for="(l, k) in STATUTS_ENGIN" :key="k" type="button" role="tab" class="bascule" :class="{ on: filtre === k }" @click="filtre = k">{{ l }} <b>{{ compte[k] }}</b></button>
     </div>
-    <div class="card" style="padding:12px 16px"><input v-model="rq" placeholder="Code, désignation, marque, immatriculation, n° de série" style="width:100%;padding:9px 12px"></div>
+    <div class="card" style="padding:12px 16px;display:flex;gap:10px;flex-wrap:wrap"><input v-model="rq" placeholder="Code, désignation, marque, immatriculation, n° de série" style="flex:1;min-width:240px;padding:9px 12px">
+      <select v-model="categorie" aria-label="Catégorie"><option value="">Toutes les catégories</option><option v-for="c in categories" :key="c" :value="c">{{ c }}</option></select></div>
     <div v-if="error" class="inline-error">{{ error }}</div>
     <div class="card"><div class="tablewrap"><table>
-      <thead><tr><th>Code</th><th>Engin</th><th>Marque / modèle</th><th>Statut</th><th class="num">Compteur</th><th class="num">Jour HT</th><th class="num">Mois HT</th><th class="num">Heure HT</th></tr></thead>
+      <thead><tr><th></th><th>Code</th><th>Engin</th><th>Marque / modèle</th><th>Statut</th><th class="num">Compteur</th><th class="num">Jour HT</th><th class="num">Mois HT</th><th class="num">Heure HT</th></tr></thead>
       <tbody>
         <tr v-for="e in liste" :key="e.id" class="row-click" @click="router.push('/parc/' + e.id)">
+          <td><img v-if="photoEngin(e)" :src="photoEngin(e)" alt="" class="engin-vignette" loading="lazy"><div v-else class="engin-vignette"></div></td>
           <td class="mono"><b>{{ e.code }}</b></td>
-          <td>{{ e.designation }}<div v-if="e.immatriculation" class="sub-note mono">{{ e.immatriculation }}</div></td>
+          <td>{{ e.designation }}<div class="sub-note">{{ [e.categorie, e.immatriculation].filter(Boolean).join(' · ') }}</div></td>
           <td>{{ [e.marque, e.modele].filter(Boolean).join(' ') || '—' }}</td>
           <td><span class="pill" :class="pillEngin[e.statut]">{{ STATUTS_ENGIN[e.statut] }}</span>
             <div v-if="e.statut === 'loue'" class="sub-note">{{ e.loue_a }}{{ e.date_retour_prevue ? ' · retour ' + fdate(e.date_retour_prevue) : '' }}</div>
@@ -49,7 +53,7 @@ async function enregistrer() { const e = await api.post('/engins', form); refres
           <td class="num mono">{{ qte(e.compteur_heures) }} h</td>
           <td class="num mono">{{ e.tarif_jour != null ? fmt(e.tarif_jour) : '' }}</td><td class="num mono">{{ e.tarif_mois != null ? fmt(e.tarif_mois) : '' }}</td><td class="num mono">{{ e.tarif_heure != null ? fmt(e.tarif_heure) : '' }}</td>
         </tr>
-        <tr v-if="engins && !liste.length"><td colspan="8" class="empty-state">Aucun engin{{ filtre ? ' dans ce statut' : '' }}.</td></tr>
+        <tr v-if="engins && !liste.length"><td colspan="9" class="empty-state">Aucun engin{{ filtre ? ' dans ce statut' : '' }}.</td></tr>
       </tbody>
     </table></div></div>
 
