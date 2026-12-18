@@ -20,6 +20,7 @@ import Inventaire from './pages/Inventaire.vue';
 import TableauDeBord from './pages/TableauDeBord.vue';
 import Parc from './pages/Parc.vue';
 import Banque from './pages/Banque.vue';
+import Caisse from './pages/Caisse.vue';
 import EnginFiche from './pages/EnginFiche.vue';
 import Locations from './pages/Locations.vue';
 import ContratLocation from './pages/ContratLocation.vue';
@@ -43,6 +44,7 @@ export const ROUTES = [
   { path: '/achats/:id', name: 'document_achat', component: DocumentAchat, allowed: () => can('achats', 'voir') },
   { path: '/stock/inventaire', name: 'inventaire', component: Inventaire, allowed: () => can('stock', 'voir') },
   { path: '/banque', name: 'banque', component: Banque, allowed: () => can('banque', 'voir') },
+  { path: '/caisse', name: 'caisse', component: Caisse, allowed: () => can('caisse', 'voir') },
   { path: '/locations', name: 'locations', component: Locations, allowed: () => can('location', 'voir') },
   { path: '/locations/:id', name: 'contrat', component: ContratLocation, allowed: () => can('location', 'voir') },
   { path: '/parc', name: 'parc', component: Parc, allowed: () => canAny([['parc', 'voir'], ['location', 'voir']]) },
